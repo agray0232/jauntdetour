@@ -100,6 +100,33 @@ docker compose -f .devcontainer/docker-compose.yml down -v
 
 Then rebuild/reopen the container.
 
+### Adding the session store to an existing volume
+
+The session store table (`session`) ships in `01-schema.sql`, but init scripts
+run only on first boot. A dev container created before the session store was
+added already has a populated `pgdata` volume, so it needs the table applied
+manually. Choose one path:
+
+* **Apply the DDL without losing data** (recommended). Run the idempotent
+  migration with the `dbadmin` superuser (init and schema changes use the admin
+  role, not `jauntdetour_app`):
+
+  ```bash
+  psql "host=localhost port=5432 dbname=jauntdetour user=dbadmin password=localdev" \
+    -v ON_ERROR_STOP=1 -f docs/database/migrations/20260822_add_session_store.sql
+  ```
+
+  It is safe to run more than once.
+
+* **Recreate the volume** when local data is disposable. This reseeds everything
+  (including the session table) from the init scripts:
+
+  ```bash
+  docker compose -f .devcontainer/docker-compose.yml down -v
+  ```
+
+  Then rebuild/reopen the container.
+
 ## Development Tips
 
 1. The backend will auto-restart when you change files (thanks to nodemon)

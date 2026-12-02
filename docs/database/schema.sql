@@ -131,12 +131,30 @@ SELECT trip_id, 'ChIJabcdefg123456789', 'Yosemite Falls Trailhead', 'park',
 FROM trips WHERE trip_name = 'San Francisco to Yosemite';
 
 -- ----------------------------------------------------------------------------
+-- Session store (connect-pg-simple)
+-- Server-side Express session records. Created here by the privileged schema
+-- owner so the runtime jauntdetour_app role never needs CREATE; the store runs
+-- with createTableIfMissing: false and holds DML only. This block is a mirror
+-- of docs/database/migrations/20260822_add_session_store.sql — keep the table,
+-- constraint, and index definitions identical. Defined before the app-user
+-- grants below so the GRANT ... ON ALL TABLES statement covers it.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS "session" (
+    "sid"    varchar NOT NULL COLLATE "default",
+    "sess"   jsonb NOT NULL,
+    "expire" timestamp(6) NOT NULL,
+    CONSTRAINT "session_pkey" PRIMARY KEY ("sid") NOT DEFERRABLE INITIALLY IMMEDIATE
+);
+
+CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
+
+-- ----------------------------------------------------------------------------
 -- Application user (least privilege) — set a real secret from Key Vault
 -- ----------------------------------------------------------------------------
 -- CREATE USER jauntdetour_app WITH PASSWORD '<from Key Vault>';
 -- GRANT CONNECT ON DATABASE jauntdetour TO jauntdetour_app;
 -- GRANT USAGE ON SCHEMA public TO jauntdetour_app;
--- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO jauntdetour_app;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO jauntdetour_app;  -- covers "session"
 -- ALTER DEFAULT PRIVILEGES IN SCHEMA public
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO jauntdetour_app;
 
