@@ -109,10 +109,11 @@ manually. Choose one path:
 
 * **Apply the DDL without losing data** (recommended). Run the idempotent
   migration with the `dbadmin` superuser (init and schema changes use the admin
-  role, not `jauntdetour_app`):
+  role, not `jauntdetour_app`). From a terminal inside the dev container the
+  database host is `db`; from the host machine use `localhost` instead:
 
   ```bash
-  psql "host=localhost port=5432 dbname=jauntdetour user=dbadmin password=localdev" \
+  psql "host=db port=5432 dbname=jauntdetour user=dbadmin password=localdev" \
     -v ON_ERROR_STOP=1 -f docs/database/migrations/20260822_add_session_store.sql
   ```
 

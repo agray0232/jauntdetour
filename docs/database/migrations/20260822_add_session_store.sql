@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS "session" (
 
 CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
 
--- Existing databases where the app role was granted on specific tables (rather
--- than ALL TABLES) need an explicit DML grant after this table is created:
+-- A prior GRANT ... ON ALL TABLES covers only tables that existed when it ran,
+-- so existing databases need an explicit DML grant after this table is created
+-- (unless default privileges for the creating role already grant access):
 --   GRANT SELECT, INSERT, UPDATE, DELETE ON "session" TO jauntdetour_app;

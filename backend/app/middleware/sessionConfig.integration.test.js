@@ -174,10 +174,15 @@ describe("session persistence (PostgreSQL)", () => {
     });
 
     const expiredSid = `itest-expired-${Date.now()}`;
-    // Insert a row that expired in the past so pruning must remove it.
+    // Insert a row that expired in the past so pruning must remove it. Use
+    // to_timestamp(epoch) like the store does so Node/PG time zones can't skew it.
     await pool.query(
-      'INSERT INTO "session" (sid, sess, expire) VALUES ($1, $2, $3)',
-      [expiredSid, { cookie: {}, value: "stale" }, new Date(Date.now() - 60000)]
+      'INSERT INTO "session" (sid, sess, expire) VALUES ($1, $2, to_timestamp($3))',
+      [
+        expiredSid,
+        { cookie: {}, value: "stale" },
+        Math.floor((Date.now() - 60000) / 1000),
+      ]
     );
 
     await new Promise((resolve, reject) => {

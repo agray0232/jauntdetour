@@ -36,6 +36,9 @@ function createSessionMiddleware({ pool, secret, isProduction, logger }) {
     createTableIfMissing: false,
     // Prune expired rows every 15 minutes (randomized) to spread DB load.
     pruneSessionInterval: 900,
+    // rolling is false, so touching never extends the browser cookie; skip the
+    // per-request expiry UPDATE.
+    disableTouch: true,
     // Bound so `this` stays safe regardless of how the store invokes it.
     errorLog: (...args) => logger.error(...args),
   });

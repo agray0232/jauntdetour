@@ -53,6 +53,7 @@ describe("createSessionMiddleware", () => {
     expect(options.tableName).toBe("session");
     expect(options.createTableIfMissing).toBe(false);
     expect(options.pruneSessionInterval).toBe(900);
+    expect(options.disableTouch).toBe(true);
     expect(typeof options.errorLog).toBe("function");
   });
 

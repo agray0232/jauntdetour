@@ -131,9 +131,12 @@ table must exist before the new backend starts.
 
    The migration is idempotent — rerunning it is safe.
 
-2. **Verify app-role DML.** The runtime `jauntdetour_app` role needs only
-   `SELECT, INSERT, UPDATE, DELETE` on `session` (never `CREATE`). Databases
-   granted on `ALL TABLES` already cover it; otherwise grant explicitly:
+2. **Grant app-role DML.** The runtime `jauntdetour_app` role needs only
+   `SELECT, INSERT, UPDATE, DELETE` on `session` (never `CREATE`). An earlier
+   `GRANT ... ON ALL TABLES` covers only tables that existed when it ran, so it
+   does **not** include this new table. Run the explicit grant (safe to repeat)
+   unless default privileges for the role that created the table already grant
+   access:
 
    ```bash
    psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \

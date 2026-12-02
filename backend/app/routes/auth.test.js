@@ -209,6 +209,25 @@ describe("auth routes", () => {
         "https://testtenant.ciamlogin.com/tenant-guid/oauth2/v2.0/logout"
       );
       expect(res.body.logoutUrl).toContain(encodeURIComponent(FRONTEND_URL));
+      expect(res.headers["set-cookie"].join(";")).toMatch(/connect\.sid=;/);
+    });
+
+    it("returns 500 without clearing the cookie when destroy fails", async () => {
+      const application = express();
+      application.use((req, res, next) => {
+        req.session = {
+          userId: "user-1",
+          destroy: (cb) => cb(new Error("db down")),
+        };
+        next();
+      });
+      application.use("/auth", createAuthRouter({ userRepository }));
+
+      const res = await request(application).post("/auth/logout");
+
+      expect(res.status).toBe(500);
+      expect(res.body.logoutUrl).toBeUndefined();
+      expect(res.headers["set-cookie"]).toBeUndefined();
     });
   });
 });
