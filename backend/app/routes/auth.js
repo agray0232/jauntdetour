@@ -158,7 +158,9 @@ function createAuthRouter({ userRepository }) {
     }
     req.session.destroy((err) => {
       if (err) {
+        // Keep the cookie so the client can retry; the session row still exists.
         logger.error("/auth/logout: session destroy failed", err);
+        return res.status(500).json({ error: "Failed to sign out" });
       }
       res.clearCookie("connect.sid");
       return res.json({ logoutUrl });

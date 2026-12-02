@@ -1,6 +1,6 @@
 {
   "name": "capstone-backend",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
+    "test:session-integration": "jest sessionConfig.integration.test.js --runInBand --testPathIgnorePatterns=/node_modules/",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{js,json,md}\"",
@@ -25,6 +26,7 @@
     "@azure/msal-node": "^5.3.1",
     "axios": "1.10.0",
     "body-parser": "2.2.0",
+    "connect-pg-simple": "^10.0.0",
     "cookie-parser": "1.4.7",
     "cors": "2.8.5",
     "dotenv": "16.4.7",

@@ -169,5 +169,8 @@ submitButton.enabled = isValidEmail(user.email);
 
 - `@azure/msal-node` requires **Node >= 20** (dev container is 20). CI still uses
   Node 18 — bump tracked separately.
-- Sessions use the default in-memory `MemoryStore` — fine for a single instance;
-  needs a persistent store (e.g. `connect-pg-simple`) before scaling out.
+- Sessions are persisted in PostgreSQL via `connect-pg-simple` (server-side
+  cookie sessions, shared across instances). The `session` table is created by
+  the DB schema, not at runtime (`createTableIfMissing: false`); apply
+  `docs/database/migrations/20260822_add_session_store.sql` to existing databases
+  before deploying code.
