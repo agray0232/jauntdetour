@@ -109,6 +109,52 @@ psql "...dbname=jauntdetour..." -c "\dt"
 
 ---
 
+## 2a. Session store DDL (existing databases)
+
+A fresh database gets the `session` table from `schema.sql` automatically. An
+**existing** database was provisioned before the session store landed, so apply
+the isolated, idempotent migration as a privileged pre-deployment step. Runtime
+auto-creation is intentionally disabled (`createTableIfMissing: false`), so the
+table must exist before the new backend starts.
+
+> **Deploy the DDL before the code.** Deploying backend code first makes every
+> session-backed request fail because the store cannot create its table at
+> runtime. Order is: DDL → verify grants → deploy backend → smoke test.
+
+1. **Apply the migration** with an administrative identity. `$ADMIN_DATABASE_URL`
+   is an admin (`dbadmin`) connection string, not the `jauntdetour_app` one:
+
+   ```bash
+   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -f docs/database/migrations/20260822_add_session_store.sql
+   ```
+
+   The migration is idempotent — rerunning it is safe.
+
+2. **Grant app-role DML.** The runtime `jauntdetour_app` role needs only
+   `SELECT, INSERT, UPDATE, DELETE` on `session` (never `CREATE`). An earlier
+   `GRANT ... ON ALL TABLES` covers only tables that existed when it ran, so it
+   does **not** include this new table. Run the explicit grant (safe to repeat)
+   unless default privileges for the role that created the table already grant
+   access:
+
+   ```bash
+   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON "session" TO jauntdetour_app;'
+   ```
+
+3. **Deploy the backend** image that enables the store.
+
+4. **Smoke test persistence.** Sign in, call `/auth/me`, then restart the backend
+   (or hit a second instance) and confirm the session survives — a row in
+   `session` should back the request:
+
+   ```bash
+   psql "$ADMIN_DATABASE_URL" -c 'SELECT count(*) FROM "session";'
+   ```
+
+---
+
 ## 3. Node.js integration
 
 ### Install the driver
