@@ -7,7 +7,10 @@ import { exportToGoogleMaps } from "../../../utils/googleMapsExport";
 import { jauntDetourTheme } from "../../../design-system/jauntDetourTheme";
 import { trackEvent } from "../../../telemetry/telemetry";
 
-jest.mock("../../../utils/googleMapsExport");
+jest.mock("../../../utils/googleMapsExport", () => ({
+  ...jest.requireActual("../../../utils/googleMapsExport"),
+  exportToGoogleMaps: jest.fn(),
+}));
 jest.mock("../../../telemetry/telemetry", () => ({ trackEvent: jest.fn() }));
 
 describe("ExportWorkspace", () => {
@@ -76,5 +79,28 @@ describe("ExportWorkspace", () => {
     );
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("offers a phone handoff without recording a direct export", () => {
+    render(
+      <FluentProvider theme={jauntDetourTheme}>
+        <ExportWorkspace
+          origin="Atlanta"
+          destination="Charlotte"
+          detourList={[]}
+        />
+      </FluentProvider>
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Take your Jaunt with you" })
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Take your Jaunt with you",
+    });
+    expect(
+      within(dialog).getByRole("img", { name: "Google Maps route QR code" })
+    ).toBeVisible();
+    expect(exportToGoogleMaps).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
   });
 });
