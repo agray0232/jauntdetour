@@ -162,10 +162,10 @@ async function installSavedJauntApi(page) {
   });
 }
 
-async function seedPlannerWithDetour(page) {
+async function seedPlannerWithDetour(page, { detourList } = {}) {
   const route = createRouteResponse({ hasDetour: true }).routes[0];
   await page.addInitScript(
-    ({ persistedRoute }) => {
+    ({ persistedRoute, persistedDetours }) => {
       sessionStorage.setItem(
         "jaunt.tripState",
         JSON.stringify({
@@ -175,7 +175,7 @@ async function seedPlannerWithDetour(page) {
           currentTrip: null,
           tripsRevision: 0,
           detourType: "Hike",
-          detourList: [
+          detourList: persistedDetours || [
             {
               name: "Paris Mountain",
               placeId: "place-1",
@@ -201,8 +201,36 @@ async function seedPlannerWithDetour(page) {
         })
       );
     },
-    { persistedRoute: route }
+    { persistedRoute: route, persistedDetours: detourList }
   );
+}
+
+async function readGoogleMapsQr(page) {
+  await page.addScriptTag({ path: require.resolve("jsqr") });
+  return page
+    .getByRole("img", { name: "Google Maps route QR code" })
+    .evaluate(async (element) => {
+      const source = new XMLSerializer().serializeToString(element);
+      const imageURL = URL.createObjectURL(
+        new Blob([source], { type: "image/svg+xml" })
+      );
+      try {
+        const image = new Image();
+        image.src = imageURL;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(element.getBoundingClientRect().width);
+        canvas.height = canvas.width;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        return (
+          window.jsQR(pixels.data, pixels.width, pixels.height)?.data || null
+        );
+      } finally {
+        URL.revokeObjectURL(imageURL);
+      }
+    });
 }
 
 async function createPlannerRoute(
@@ -256,6 +284,7 @@ module.exports = {
   installPlannerApi,
   installSavedJauntApi,
   moveCompactSheetToPeek,
+  readGoogleMapsQr,
   searchForDetours,
   seedPlannerWithDetour,
 };
