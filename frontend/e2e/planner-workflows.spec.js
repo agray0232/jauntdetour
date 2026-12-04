@@ -4,6 +4,7 @@ const {
   installAnonymousAuth,
   installPlannerApi,
   moveCompactSheetToPeek,
+  readGoogleMapsQr,
   searchForDetours,
   seedPlannerWithDetour,
 } = require("./support/plannerFixtures");
@@ -81,4 +82,203 @@ test("planner removes a detour and restores it with Undo", async ({
   await expect(page.getByRole("region", { name: "Itinerary" })).toContainText(
     "Paris Mountain"
   );
+});
+
+test("planner QR handoff preserves stops and fits desktop and compact layouts", async ({
+  page,
+}, testInfo) => {
+  const detourList = Array.from({ length: 4 }, (_, index) => ({
+    name: `Stop ${index + 1}`,
+    placeId: `place-${index + 1}`,
+    lat: 34 + index / 10,
+    lng: -82,
+  }));
+  await seedPlannerWithDetour(page, { detourList });
+  await page.addInitScript(() => {
+    window.open = (url) => {
+      window.mapsExportURL = url;
+      return null;
+    };
+  });
+  await page.goto("/plan", { waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Export" }).click();
+  const warning = page.getByRole("button", { name: "Google Maps stop limits" });
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  if (testInfo.project.metadata.supportsHover) {
+    await warning.hover();
+  } else {
+    await warning.tap();
+  }
+  await expect(page.getByRole("tooltip")).toContainText(
+    "only 3 in mobile browsers"
+  );
+  await page.getByRole("button", { name: "Open in Google Maps" }).focus();
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  if (testInfo.project.metadata.supportsKeyboard) {
+    await warning.focus();
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Open in Google Maps" }).click();
+  const directURL = await page.evaluate(() => window.mapsExportURL);
+  const warningBounds = await warning.boundingBox();
+  const providerTitle = await page
+    .getByRole("article", { name: "Google Maps" })
+    .getByText("Google Maps", { exact: true })
+    .boundingBox();
+  const description = await page
+    .getByText("Your start, destination, and detours in itinerary order.")
+    .boundingBox();
+  const warningCenter = warningBounds.y + warningBounds.height / 2;
+  expect(warningCenter).toBeGreaterThanOrEqual(providerTitle.y);
+  expect(warningCenter).toBeLessThanOrEqual(description.y + description.height);
+  expect(warningBounds.x).toBeGreaterThanOrEqual(
+    description.x + description.width
+  );
+  expect(new URL(directURL).searchParams.get("waypoints")).toBe(
+    detourList.map((detour) => `${detour.lat},${detour.lng}`).join("|")
+  );
+  await testInfo.attach("maps-handoff-panel", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+  const trigger = page.getByRole("button", {
+    name: "Take your Jaunt with you",
+  });
+  if (testInfo.project.metadata.compact) {
+    await expect(trigger).toHaveCount(0);
+    await expect(
+      page.getByRole("dialog", { name: "Take your Jaunt with you" })
+    ).toHaveCount(0);
+    return;
+  }
+  await trigger.click();
+
+  const dialog = page.getByRole("dialog", { name: "Take your Jaunt with you" });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Google Maps stop limits" })
+  ).toHaveCount(0);
+  await expect(dialog).not.toContainText("only 3 in mobile browsers");
+  await expect(dialog).not.toContainText("Anyone with this");
+  const expectCenteredTitle = async () => {
+    const textCenter = await dialog
+      .getByRole("heading", { name: "Take your Jaunt with you" })
+      .evaluate((element) => {
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        const bounds = range.getBoundingClientRect();
+        return bounds.x + bounds.width / 2;
+      });
+    const qrBounds = await dialog
+      .getByRole("img", { name: "Google Maps route QR code" })
+      .boundingBox();
+    expect(
+      Math.abs(textCenter - (qrBounds.x + qrBounds.width / 2))
+    ).toBeLessThan(1);
+  };
+  await expectCenteredTitle();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  const decodedURL = await readGoogleMapsQr(page);
+  expect(decodedURL).toBe(directURL);
+  const url = new URL(decodedURL);
+  expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    api: "1",
+    origin: "Atlanta, GA",
+    destination: "Charlotte, NC",
+    travelmode: "driving",
+    waypoints: detourList
+      .map((detour) => `${detour.lat},${detour.lng}`)
+      .join("|"),
+  });
+  await expect(
+    dialog.getByRole("link", { name: "Open in Google Maps" })
+  ).toHaveAttribute("href", decodedURL);
+  await testInfo.attach("qr-handoff", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(dialog).toBeVisible();
+  await expectCenteredTitle();
+  expect(await readGoogleMapsQr(page)).toBe(decodedURL);
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+    { width: 667, height: 375 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Open in Google Maps" })
+    ).toBeEnabled();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )
+    ).toBe(true);
+    await testInfo.attach(`qr-handoff-${viewport.width}`, {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(trigger).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("planner QR handoff blocks routes over the Maps stop limit", async ({
+  page,
+}, testInfo) => {
+  await seedPlannerWithDetour(page, {
+    detourList: Array.from({ length: 10 }, (_, index) => ({
+      name: `Stop ${index + 1}`,
+      placeId: `place-${index + 1}`,
+      lat: 34 + index / 10,
+      lng: -82,
+    })),
+  });
+  await page.goto("/plan", { waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Export" }).click();
+  await expect(
+    page.getByText(/Google Maps supports up to 9 detours per link/)
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open in Google Maps" })
+  ).toBeDisabled();
+  const qrButton = page.getByRole("button", {
+    name: "Take your Jaunt with you",
+  });
+  if (testInfo.project.metadata.compact) {
+    await expect(qrButton).toHaveCount(0);
+  } else {
+    await expect(qrButton).toBeDisabled();
+  }
+  await expect(
+    page.getByRole("img", { name: "Google Maps route QR code" })
+  ).toHaveCount(0);
 });

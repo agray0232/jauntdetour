@@ -160,7 +160,7 @@ test("added stop photo keeps native card size and wrapping from loading through 
   });
   const requests = await installStopPhotoApi(page, { waitFor });
   const name = "Paris Mountain State Park Visitor Center";
-  await seedPlannerWithDetour(page, name);
+  await seedPlannerWithDetour(page, { name });
   await page.goto("/plan");
   if (testInfo.project.metadata.compact) await moveCompactSheetToPeek(page);
   const marker = page.getByTitle(`${name}, added stop`);

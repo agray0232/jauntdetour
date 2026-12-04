@@ -30,11 +30,11 @@ import {
   LocationRegular,
   MoreHorizontalRegular,
   NavigationRegular,
-  OpenRegular,
 } from "@fluentui/react-icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import MapContainer from "../components/MapContainer";
+import GoogleMapsHandoff from "../components/GoogleMapsHandoff";
 import {
   jauntColors,
   jauntRadius,
@@ -45,7 +45,6 @@ import TripRequester from "../scripts/TripRequester";
 import { trackEvent } from "../telemetry/telemetry";
 import applyTripView from "../utils/applyTripView";
 import { getDetourIconComponent } from "../utils/detourIcons";
-import { exportToGoogleMaps } from "../utils/googleMapsExport";
 
 const useStyles = makeStyles({
   page: {
@@ -508,10 +507,12 @@ export default function JauntDetailPage() {
             </ol>
           </div>
 
-          <Button
+          <GoogleMapsHandoff
             appearance="secondary"
-            icon={<OpenRegular />}
-            onClick={() => {
+            origin={trip.origin?.address || ""}
+            destination={trip.destination?.address || ""}
+            detourList={detours}
+            onOpen={() => {
               trackEvent("trip_export_opened", {
                 countBucket:
                   detours.length === 0
@@ -522,15 +523,8 @@ export default function JauntDetailPage() {
                 feature: "export",
                 source: "detail",
               });
-              exportToGoogleMaps(
-                trip.origin?.address || "",
-                trip.destination?.address || "",
-                detours
-              );
             }}
-          >
-            Open in Google Maps
-          </Button>
+          />
         </div>
         <div className={styles.map} aria-label="Saved route preview">
           {route ? (

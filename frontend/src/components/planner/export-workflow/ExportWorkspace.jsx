@@ -2,16 +2,14 @@ import React from "react";
 import PropTypes from "prop-types";
 import {
   Badge,
-  Button,
   Text,
   makeStyles,
   mergeClasses,
   shorthands,
   tokens,
 } from "@fluentui/react-components";
-import { OpenRegular } from "@fluentui/react-icons";
 import { SiGooglemaps } from "react-icons/si";
-import { exportToGoogleMaps } from "../../../utils/googleMapsExport";
+import GoogleMapsHandoff from "../../GoogleMapsHandoff";
 import { trackEvent } from "../../../telemetry/telemetry";
 import {
   jauntColors,
@@ -104,7 +102,7 @@ const useStyles = makeStyles({
   routeBadge: { justifySelf: "start" },
   provider: {
     display: "grid",
-    gridTemplateColumns: "2.75rem minmax(0, 1fr)",
+    gridTemplateColumns: "minmax(0, 1fr)",
     alignItems: "center",
     padding: jauntSpacing[4],
     gap: jauntSpacing[3],
@@ -131,11 +129,6 @@ const useStyles = makeStyles({
     fontSize: jauntTypography.size.bodySmall,
     lineHeight: jauntTypography.lineHeight.standard,
   },
-  open: {
-    gridColumn: "1 / -1",
-    width: "100%",
-    marginTop: jauntSpacing[1],
-  },
 });
 
 function endpointLabel(endpoint) {
@@ -152,7 +145,6 @@ export default function ExportWorkspace({ destination, detourList, origin }) {
       feature: "export",
       source: "planner",
     });
-    exportToGoogleMaps(origin, destination, detourList);
   };
 
   return (
@@ -197,26 +189,27 @@ export default function ExportWorkspace({ destination, detourList, origin }) {
       </div>
 
       <article className={styles.provider} aria-labelledby="google-maps-title">
-        <span className={styles.providerIcon} aria-hidden="true">
-          <SiGooglemaps />
-        </span>
-        <span className={styles.providerCopy}>
-          <Text className={styles.providerTitle} id="google-maps-title">
-            Google Maps
-          </Text>
-          <Text className={styles.providerDescription}>
-            Opens your jaunt in a new tab with your current stops in itinerary
-            order.
-          </Text>
-        </span>
-        <Button
-          className={styles.open}
-          appearance="primary"
-          icon={<OpenRegular />}
-          onClick={handleExport}
-        >
-          Open in Google Maps
-        </Button>
+        <GoogleMapsHandoff
+          header={
+            <>
+              <span className={styles.providerIcon} aria-hidden="true">
+                <SiGooglemaps />
+              </span>
+              <span className={styles.providerCopy}>
+                <Text className={styles.providerTitle} id="google-maps-title">
+                  Google Maps
+                </Text>
+                <Text className={styles.providerDescription}>
+                  Your start, destination, and detours in itinerary order.
+                </Text>
+              </span>
+            </>
+          }
+          origin={origin}
+          destination={destination}
+          detourList={detourList}
+          onOpen={handleExport}
+        />
       </article>
     </section>
   );

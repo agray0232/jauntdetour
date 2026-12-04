@@ -16,7 +16,10 @@ const mockMapProps = jest.fn();
 
 jest.mock("../scripts/TripRequester");
 jest.mock("../telemetry/telemetry", () => ({ trackEvent: jest.fn() }));
-jest.mock("../utils/googleMapsExport");
+jest.mock("../utils/googleMapsExport", () => ({
+  ...jest.requireActual("../utils/googleMapsExport"),
+  exportToGoogleMaps: jest.fn(),
+}));
 jest.mock(
   "../components/MapContainer",
   () =>
@@ -270,6 +273,17 @@ describe("JauntDetailPage", () => {
       feature: "export",
       source: "detail",
     });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Take your Jaunt with you" })
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Take your Jaunt with you" })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: "Google Maps route QR code" })
+    ).toBeVisible();
+    expect(store.getState().origin).toBe("Current route");
   });
 
   it("confirms before replacing different in-progress planning work", async () => {
