@@ -85,6 +85,53 @@ test("preloads two at a time and retains completed zero-minute results across ca
   expect(preview.getAddedTime("a")).toBeUndefined();
 });
 
+test("shares pending routes and two slots across search refresh, hover, and Add", async () => {
+  const started = [];
+  const finish = new Map();
+  const requester = {
+    getRoute: jest.fn((_origin, _destination, _type, { waypoints }) => {
+      const placeId = waypoints[waypoints.length - 1];
+      started.push(placeId);
+      return new Promise((resolve) => {
+        finish.set(placeId, () =>
+          resolve({ routes: [{ summary: { time: { min: 45 } } }] })
+        );
+      });
+    }),
+  };
+  const preview = createDetourPreviewer({
+    origin: "Start",
+    destination: "End",
+    detours: [],
+    baselineTime: { min: 40 },
+    requester,
+  });
+  const cancelOld = preview.preload(["a", "b", "obsolete"]);
+  const hover = preview("a");
+  const removed = preview("b");
+  cancelOld();
+  preview.preload([])();
+  preview.preload(["a", "c", "d"]);
+  cancelOld();
+  expect(preview("a")).toBe(hover);
+  const add = preview("d");
+  expect(preview("d")).toBe(add);
+  expect(started).toEqual(["a", "b"]);
+
+  finish.get("b")();
+  await expect(removed).resolves.toMatchObject({ addedTime: 5 });
+  expect(preview.getAddedTime("b")).toBeUndefined();
+  expect(started).toEqual(["a", "b", "d"]);
+  finish.get("a")();
+  await hover;
+  expect(started).toEqual(["a", "b", "d", "c"]);
+  expect(preview.getAddedTime("a")).toBe(5);
+  finish.get("c")();
+  finish.get("d")();
+  await Promise.all([preview("c"), add]);
+  expect(started).toEqual(["a", "b", "d", "c"]);
+});
+
 describe("route mutations", () => {
   it("moves detours immutably and resets calculated added time", () => {
     const detours = [

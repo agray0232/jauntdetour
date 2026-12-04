@@ -57,52 +57,74 @@ export function createDetourPreviewer({
   requester,
 }) {
   const entries = new Map();
+  const interactiveQueue = [];
+  const concurrency = 2;
+  let active = 0;
+  let wanted;
+  let backgroundQueue = new Set();
+
+  function drain() {
+    while (active < concurrency) {
+      if (interactiveQueue.length) {
+        interactiveQueue.shift()();
+      } else {
+        const next = backgroundQueue.values().next();
+        if (next.done) return;
+        backgroundQueue.delete(next.value);
+        if (!entries.has(next.value))
+          preview(next.value).catch(() => undefined);
+      }
+    }
+  }
+
   function preview(placeId) {
     if (!placeId || !origin || !destination)
       return Promise.reject(new Error("Missing route endpoints or stop ID"));
-    if (!entries.has(placeId)) {
-      const entry = {};
-      entry.request = recalculateItinerary({
-        origin,
-        destination,
-        detours: [...detours, { placeId }],
-        requester,
-        timeout: 12000,
-      })
-        .then((route) => {
+    if (entries.has(placeId)) return entries.get(placeId).request;
+
+    const entry = {};
+    entries.set(placeId, entry);
+    backgroundQueue.delete(placeId);
+    entry.request = new Promise((resolve, reject) => {
+      async function run() {
+        active++;
+        try {
+          const route = await recalculateItinerary({
+            origin,
+            destination,
+            detours: [...detours, { placeId }],
+            requester,
+            timeout: 12000,
+          });
           const addedTime =
             durationMinutes(route.summary?.time) -
             durationMinutes(baselineTime);
-          entry.addedTime = addedTime;
-          return { route, addedTime };
-        })
-        .catch((error) => {
-          if (entries.get(placeId) === entry) entries.delete(placeId);
-          throw error;
-        });
-      entries.set(placeId, entry);
-    }
-    return entries.get(placeId).request;
+          if (!wanted || wanted.has(placeId)) entry.addedTime = addedTime;
+          else entries.delete(placeId);
+          resolve({ route, addedTime });
+        } catch (error) {
+          entries.delete(placeId);
+          reject(error);
+        } finally {
+          active--;
+          drain();
+        }
+      }
+      if (active < concurrency) run();
+      else interactiveQueue.push(run);
+    });
+    return entry.request;
   }
   preview.getAddedTime = (placeId) => entries.get(placeId)?.addedTime;
   preview.preload = (placeIds) => {
-    const wanted = new Set(placeIds.filter(Boolean));
-    for (const id of entries.keys()) {
-      if (!wanted.has(id)) entries.delete(id);
+    wanted = new Set(placeIds.filter(Boolean));
+    for (const [id, entry] of entries) {
+      if (entry.addedTime != null && !wanted.has(id)) entries.delete(id);
     }
-    let cancelled = false;
-    const remaining = wanted.values();
-    async function worker() {
-      while (!cancelled) {
-        const next = remaining.next();
-        if (next.done) return;
-        await preview(next.value).catch(() => undefined);
-      }
-    }
-    for (let slot = 0; slot < Math.min(2, wanted.size); slot++) worker();
-    return () => {
-      cancelled = true;
-    };
+    const queue = new Set([...wanted].filter((id) => !entries.has(id)));
+    backgroundQueue = queue;
+    drain();
+    return () => queue.clear();
   };
   return preview;
 }
