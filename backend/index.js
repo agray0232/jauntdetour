@@ -7,6 +7,8 @@ var bodyParser = require("body-parser");
 const routeAPI = require("./app/modules/routeAPI");
 const placesAPI = require("./app/modules/placesAPI");
 const placeAutocompleteAPI = require("./app/modules/placeAutocompleteAPI");
+const placePhotoAPI = require("./app/modules/placePhotoAPI");
+const createPlacePhotoRouter = require("./app/routes/placePhoto");
 
 const db = require("./app/db/pool");
 const UserRepository = require("./app/repositories/UserRepository");
@@ -78,34 +80,28 @@ app.use(
   "/api/places/autocomplete",
   createPlaceAutocompleteRouter({ placeAutocompleteAPI })
 );
+app.use("/api/places", createPlacePhotoRouter({ placePhotoAPI }));
 
 app.get("/test", function (req, res) {
   res.send({ message: "Hello" });
 });
 
-app.get("/route", function (req, res) {
-  console.log(req.query);
-  routeAPI
-    .getRoute(req.query)
-    .then((data) => {
-      res.status(200).send(JSON.stringify(data));
-    })
-    .catch(function (error) {
-      console.log("Error: " + error);
-    });
+app.get("/route", async (req, res) => {
+  try {
+    res.json(await routeAPI.getRoute(req.query));
+  } catch (error) {
+    logger.warn("Route lookup failed", { status: error.response?.status });
+    res.status(502).json({ error: "Route unavailable" });
+  }
 });
 
-app.get("/places", function (req, res) {
-  console.log(req.query);
-  placesAPI
-    .getPlaces(req.query)
-    .then((data) => {
-      console.log(data);
-      res.status(200).send(JSON.stringify(data));
-    })
-    .catch(function (error) {
-      console.log("Error: " + error);
-    });
+app.get("/places", async (req, res) => {
+  try {
+    res.json(await placesAPI.getPlaces(req.query));
+  } catch (error) {
+    logger.warn("Place search failed", { status: error.response?.status });
+    res.status(502).json({ error: "Places unavailable" });
+  }
 });
 
 app.listen(3000, () => {

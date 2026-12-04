@@ -1,7 +1,89 @@
 import RouteRequester from "../../../scripts/RouteRequester";
-import { moveDetour, recalculateItinerary } from "./routeMutations";
+import {
+  createDetourPreviewer,
+  moveDetour,
+  recalculateItinerary,
+} from "./routeMutations";
 
 jest.mock("../../../scripts/RouteRequester");
+
+test("previews the route with existing stops in order and shares a lookup for the same candidate", async () => {
+  const route = { summary: { time: { hours: 4, min: 5 } } };
+  const requester = {
+    getRoute: jest.fn().mockResolvedValue({ routes: [route] }),
+  };
+  const preview = createDetourPreviewer({
+    origin: "Start",
+    destination: "End",
+    detours: [{ placeId: "first" }],
+    baselineTime: { hours: 3, min: 47 },
+    requester,
+  });
+  const pending = preview("candidate");
+  expect(preview("candidate")).toBe(pending);
+  await expect(pending).resolves.toEqual({ route, addedTime: 18 });
+  expect(requester.getRoute).toHaveBeenCalledWith("Start", "End", "Address", {
+    waypoints: ["first", "candidate"],
+    timeout: 12000,
+  });
+  expect(requester.getRoute).toHaveBeenCalledTimes(1);
+});
+
+test("does not invent a duration and retries after a failed estimate", async () => {
+  const requester = {
+    getRoute: jest
+      .fn()
+      .mockResolvedValueOnce({ routes: [{}] })
+      .mockResolvedValueOnce({ routes: [{ summary: { time: { min: 40 } } }] }),
+  };
+  const preview = createDetourPreviewer({
+    origin: "Start",
+    destination: "End",
+    detours: [],
+    baselineTime: { min: 40 },
+    requester,
+  });
+  await expect(preview("candidate")).rejects.toThrow("duration unavailable");
+  await expect(preview("candidate")).resolves.toMatchObject({ addedTime: 0 });
+});
+
+test("preloads two at a time and retains completed zero-minute results across candidate visits", async () => {
+  const finish = [];
+  const requester = {
+    getRoute: jest.fn(
+      () =>
+        new Promise((resolve) =>
+          finish.push(() =>
+            resolve({ routes: [{ summary: { time: { min: 40 } } }] })
+          )
+        )
+    ),
+  };
+  const preview = createDetourPreviewer({
+    origin: "Start",
+    destination: "End",
+    detours: [],
+    baselineTime: { min: 40 },
+    requester,
+  });
+  const cancel = preview.preload(["a", "a", "b", "c", "d"]);
+  expect(finish).toHaveLength(2);
+  expect(preview.getAddedTime("a")).toBeUndefined();
+  const pending = preview("a");
+  finish[0]();
+  await pending;
+  await Promise.resolve();
+  expect(finish).toHaveLength(3);
+  cancel();
+  finish[1]();
+  finish[2]();
+  await preview("b");
+  expect(preview.getAddedTime("a")).toBe(0);
+  await preview("a");
+  expect(finish).toHaveLength(3);
+  preview.preload(["b"]);
+  expect(preview.getAddedTime("a")).toBeUndefined();
+});
 
 describe("route mutations", () => {
   it("moves detours immutably and resets calculated added time", () => {

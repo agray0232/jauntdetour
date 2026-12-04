@@ -37,3 +37,189 @@ code {
   content: "";
   inset: 0;
 }
+
+.jaunt-map
+  .gm-style-iw:has(.jaunt-marker-details--hovered .jaunt-stop-photo)
+  .gm-ui-hover-effect {
+  visibility: hidden;
+}
+
+.jaunt-map .gm-style-iw:has(.jaunt-stop-photo) .gm-style-iw-ch {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jaunt-map .gm-style-iw-c:has(.jaunt-stop-photo) {
+  width: min(18.75rem, calc(100vw - 2rem));
+  background-color: var(--jaunt-detour-surface);
+  padding: 0 var(--spacingHorizontalM) var(--spacingVerticalM) !important;
+}
+
+.jaunt-map .gm-style-iw-d:has(.jaunt-stop-photo) {
+  overflow: auto !important;
+  scrollbar-width: thin;
+}
+
+.jaunt-detour-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--spacingVerticalXS) var(--spacingHorizontalL);
+  margin: var(--spacingVerticalXS) 0 0;
+  padding-top: var(--spacingVerticalS);
+  border-top: 1px solid
+    color-mix(in srgb, var(--jaunt-detour-rule) 45%, transparent);
+  font-family: var(--fontFamilyBase);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+}
+.jaunt-detour-facts:empty {
+  display: none;
+}
+.jaunt-detour-facts dt {
+  color: var(--colorNeutralForeground2);
+}
+.jaunt-detour-facts dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-weight: var(--fontWeightSemibold);
+}
+
+.jaunt-stop-photo {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--fontFamilyBase);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  isolation: isolate;
+  touch-action: pan-y;
+  margin-bottom: var(--spacingVerticalXS);
+  overflow: hidden;
+  border-radius: var(--borderRadiusMedium);
+  background: var(--colorNeutralBackground2);
+  color: var(--colorNeutralForeground2);
+}
+
+.jaunt-stop-photo-source,
+.jaunt-stop-photo-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.jaunt-stop-photo-source {
+  display: block;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.jaunt-stop-photo-source:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: -3px;
+  outline-color: var(--colorNeutralForegroundOnBrand);
+}
+
+.jaunt-stop-photo-source:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 2px solid var(--colorNeutralForegroundOnBrand);
+  pointer-events: none;
+}
+
+.jaunt-stop-photo-count {
+  position: absolute;
+  background: color-mix(
+    in srgb,
+    var(--colorNeutralBackgroundInverted) 88%,
+    transparent
+  );
+  color: var(--colorNeutralForegroundOnBrand);
+  font-size: var(--fontSizeBase200);
+  line-height: var(--lineHeightBase200);
+}
+
+.jaunt-stop-photo-count {
+  inset: var(--spacingVerticalS) var(--spacingHorizontalS) auto auto;
+  border-radius: var(--borderRadiusCircular);
+  padding: 1px var(--spacingHorizontalS);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.jaunt-photo-viewer[role="dialog"] {
+  width: min(46rem, calc(100% - 2rem));
+  max-width: none;
+}
+.jaunt-photo-viewer-figure {
+  margin: 0;
+}
+.jaunt-photo-viewer-image {
+  display: block;
+  width: 100%;
+  height: min(54vh, 30rem);
+  object-fit: contain;
+  border-radius: var(--borderRadiusMedium);
+  background: var(--colorNeutralBackground2);
+}
+.jaunt-photo-viewer-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingVerticalS) var(--spacingHorizontalM);
+  padding-top: var(--spacingVerticalM);
+  overflow-wrap: anywhere;
+  font-size: var(--fontSizeBase200);
+}
+.jaunt-photo-viewer-credits > a {
+  margin-inline-start: auto;
+}
+.jaunt-photo-viewer-credits img {
+  margin-right: 0.25rem;
+  vertical-align: middle;
+  border-radius: var(--borderRadiusCircular);
+}
+
+.jaunt-stop-photo > .jaunt-stop-photo-prev,
+.jaunt-stop-photo > .jaunt-stop-photo-next {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.75rem;
+  min-width: 0;
+  height: 2.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--colorNeutralForegroundOnBrand);
+  box-shadow: none;
+}
+.jaunt-stop-photo > .jaunt-stop-photo-prev:hover,
+.jaunt-stop-photo > .jaunt-stop-photo-next:hover {
+  background: transparent;
+  color: var(--colorNeutralForegroundOnBrand);
+}
+.jaunt-stop-photo > button svg {
+  width: 2rem;
+  height: 2rem;
+  filter: drop-shadow(0 1px 2px var(--colorNeutralBackgroundInverted))
+    drop-shadow(0 0 1px var(--colorNeutralBackgroundInverted));
+}
+.jaunt-stop-photo > button:focus-visible {
+  outline: 2px solid var(--colorNeutralForegroundOnBrand);
+  outline-offset: -3px;
+}
+.jaunt-stop-photo-prev {
+  left: var(--spacingHorizontalS);
+}
+.jaunt-stop-photo-next {
+  right: var(--spacingHorizontalS);
+}

@@ -21,17 +21,18 @@ module.exports = {
 
       // Send an axios GET request to the Google Places api
       axios
-        .get(url)
+        .get(url, { timeout: 10000 })
         .then((response) => {
-          resolve(response.data);
+          const data = response.data;
+          if (!Array.isArray(data.results)) return resolve(data);
+          const results = data.results.map((place) => {
+            const result = { ...place };
+            delete result.photos;
+            return result;
+          });
+          resolve({ ...data, results });
         })
-        .catch((error) => {
-          console.log(
-            "ERROR: Unable to get response from the Google Places API\n User input may be formatted incorrectly" +
-              error.response
-          );
-          reject(error);
-        });
+        .catch(reject);
     });
 
     return promise;
@@ -58,7 +59,6 @@ function createURL(input) {
 
   // Format the input
   var formattedSearchText = searchText.replace(" ", "%20");
-  //var fields = "photos,formatted_address,name,opening_hours,rating";
   var location = `${lat},${lng}`;
 
   // Create the final url

@@ -22,16 +22,28 @@ test("saved Jaunt renders its endpoint markers", async ({ page }) => {
 test("saved Jaunt selects an added marker to show details", async ({
   page,
 }, testInfo) => {
-  test.skip(
-    !testInfo.project.metadata.supportsHover,
-    "Saved-map selection is covered on desktop; compact tap selection is covered in the planner"
-  );
-
   await page.goto("/trips/trip-1", { waitUntil: "domcontentloaded" });
-  await page.getByTitle("Paris Mountain, added stop").click();
+  const marker = page.getByTitle("Paris Mountain, added stop");
+  if (testInfo.project.metadata.compact) await marker.tap();
+  else await marker.click();
 
   const details = page.getByLabel("Paris Mountain details");
   await expect(details).toContainText("Hike");
-  await expect(details).toContainText("4.7 rating");
+  await expect(details.getByText("Rating")).toBeVisible();
+  await expect(details.getByText("4.7", { exact: true })).toBeVisible();
   await expect(details).toContainText("+ 18 min");
+  await expect(
+    details.getByRole("img", { name: "Paris Mountain" })
+  ).toBeVisible();
+  await expect(
+    details.getByRole("link", { name: "Avery Traveler" })
+  ).toHaveCount(0);
+  await details.getByRole("button", { name: "Next photo" }).click();
+  await expect(details.getByText("2 / 5")).toBeVisible();
+  await details.getByRole("button", { name: /enlarge photo/i }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Paris Mountain", exact: true })
+      .getByText("Contributor 2")
+  ).toBeVisible();
 });

@@ -17,6 +17,7 @@ export default class RouteRequester {
             "Content-Type": "application/json",
           },
           params: parameters,
+          ...(opts?.timeout && { timeout: opts.timeout }),
         })
         .then((response) => {
           // Decode and send the response

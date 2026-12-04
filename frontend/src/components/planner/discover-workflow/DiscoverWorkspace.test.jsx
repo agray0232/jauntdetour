@@ -247,7 +247,7 @@ describe("DiscoverWorkspace", () => {
     expect(props.setDetourHighlight).toHaveBeenLastCalledWith([
       { id: "place-1", highlight: true },
     ]);
-    expect(getRoute).not.toHaveBeenCalled();
+    expect(getRoute).toHaveBeenCalledTimes(1);
     expect(props.addDetour).not.toHaveBeenCalled();
 
     rerender(
@@ -273,6 +273,7 @@ describe("DiscoverWorkspace", () => {
     expect(props.setDetourOptions).toHaveBeenLastCalledWith([]);
     expect(props.setDetourHighlight).toHaveBeenLastCalledWith([]);
     expect(props.onAdded).toHaveBeenCalledWith("Paris Mountain", 18);
+    expect(getRoute).toHaveBeenCalledTimes(1);
   });
 
   it("disables Add and stays inert while a shared mutation is pending", () => {
