@@ -22,6 +22,7 @@ import {
   useMapsLibrary,
 } from "@vis.gl/react-google-maps";
 import config from "../config/config.js";
+import StopPhoto from "./StopPhoto";
 import { jauntColors } from "../design-system/tokens";
 import { getDetourIconComponent } from "../utils/detourIcons.js";
 import {
@@ -81,35 +82,103 @@ function getRouteEndpoints(route, origin, destination) {
   };
 }
 
-function formatAddedTime(addedTime) {
+function formatAddedTime(addedTime, sign = "+") {
   if (!Number.isFinite(addedTime) || addedTime < 0) return null;
 
   const hours = Math.floor(addedTime / 60);
   const minutes = addedTime % 60;
-  return `+ ${hours ? `${hours} hr ` : ""}${minutes} min`;
+  return `${sign} ${hours ? `${hours} hr ` : ""}${minutes} min`;
 }
 
-function MarkerDetails({ feature }) {
+function PotentialAddedTime({ placeId, preview }) {
+  const [result, setResult] = useState(null);
+  const cached = preview?.getAddedTime?.(placeId);
+  useEffect(() => {
+    if (!placeId || !preview || cached != null) return undefined;
+    let active = true;
+    const finish = (addedTime) => {
+      if (active) setResult({ preview, placeId, addedTime });
+    };
+    preview(placeId).then(
+      ({ addedTime }) => finish(addedTime),
+      () => finish(null)
+    );
+    return () => {
+      active = false;
+    };
+  }, [placeId, preview, cached]);
+  if (!preview || !placeId) return "Unavailable";
+  const current = result?.preview === preview && result.placeId === placeId;
+  if (cached == null && !current) return "Calculating...";
+  const minutes = cached ?? result?.addedTime;
+  if (!Number.isFinite(minutes)) return "Unavailable";
+  return formatAddedTime(Math.abs(minutes), minutes < 0 ? "-" : "+");
+}
+
+PotentialAddedTime.propTypes = {
+  placeId: PropTypes.string,
+  preview: PropTypes.func,
+};
+
+function isDetour(feature) {
+  return feature.candidate || feature.detourIndex != null;
+}
+
+function MarkerDetails({ feature, onExpand }) {
   return (
     <div
       style={{
         display: "grid",
-        width: "12rem",
+        width: isDetour(feature) ? "100%" : "12rem",
         maxWidth: "100%",
         minWidth: 0,
         rowGap: "0.25rem",
         color: jauntColors.neutral.foreground,
       }}
     >
-      {feature.address ? <Text size={200}>{feature.address}</Text> : null}
-      {feature.category ? <Text size={200}>{feature.category}</Text> : null}
-      {feature.rating ? <Text size={200}>{feature.rating} rating</Text> : null}
-      {feature.addedTimeText ? (
-        <Text size={200}>{feature.addedTimeText}</Text>
+      {isDetour(feature) ? (
+        <>
+          <StopPhoto
+            key={feature.placeId || feature.id}
+            placeId={feature.placeId}
+            name={feature.heading}
+            onExpand={onExpand}
+          />
+          <dl className="jaunt-detour-facts">
+            {[
+              ["Detour type", feature.category],
+              ["Rating", feature.rating],
+              ["Added time", feature.addedTimeText],
+              [
+                "Potential added time",
+                feature.candidate ? (
+                  <PotentialAddedTime
+                    placeId={feature.placeId}
+                    preview={feature.previewDetour}
+                  />
+                ) : null,
+              ],
+            ]
+              .filter(([, value]) => value != null && value !== "")
+              .map(([label, value]) => (
+                <React.Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </React.Fragment>
+              ))}
+          </dl>
+        </>
+      ) : feature.address ? (
+        <Text size={200}>{feature.address}</Text>
       ) : null}
     </div>
   );
 }
+
+MarkerDetails.propTypes = {
+  feature: PropTypes.object.isRequired,
+  onExpand: PropTypes.func.isRequired,
+};
 
 function SelectableMapMarker({
   active,
@@ -148,6 +217,7 @@ function SelectableMapMarker({
   const scheduleHoverDismissal = () => {
     cancelHoverDismissal();
     hoverDismissTimeoutRef.current = window.setTimeout(() => {
+      if (detailsContentRef.current?.contains(document.activeElement)) return;
       onHover(null);
     }, MARKER_HOVER_DISMISS_DELAY);
   };
@@ -285,7 +355,7 @@ function SelectableMapMarker({
               ? "jaunt-marker-details--hovered"
               : "jaunt-marker-details--selected"
           }
-          disableAutoPan
+          disableAutoPan={!isDetour(feature) || showDetails !== "selected"}
           headerContent={
             <div
               data-testid={`marker-details-header-${feature.id}`}
@@ -300,7 +370,12 @@ function SelectableMapMarker({
               onMouseEnter={enterInfoWindow}
               onMouseLeave={leaveInfoWindow}
             >
-              <Text weight="semibold">{feature.heading}</Text>
+              <Text
+                size={isDetour(feature) ? 400 : 300}
+                weight={isDetour(feature) ? "bold" : "semibold"}
+              >
+                {feature.heading}
+              </Text>
               {feature.detourIndex != null ? (
                 onRemoveDetour ? (
                   <Menu
@@ -336,7 +411,7 @@ function SelectableMapMarker({
               ) : null}
             </div>
           }
-          maxWidth={280}
+          maxWidth={isDetour(feature) ? 300 : 280}
           onClose={handleClose}
           pixelOffset={MARKER_DETAILS_OFFSET}
           position={feature.position}
@@ -345,10 +420,23 @@ function SelectableMapMarker({
           <div
             data-testid={`marker-details-body-${feature.id}`}
             ref={detailsContentRef}
+            onBlur={(event) => {
+              if (
+                !infoWindowHoveredRef.current &&
+                !event.currentTarget.contains(event.relatedTarget)
+              )
+                scheduleHoverDismissal();
+            }}
             onMouseEnter={enterInfoWindow}
             onMouseLeave={leaveInfoWindow}
           >
-            <MarkerDetails feature={feature} />
+            <MarkerDetails
+              feature={feature}
+              onExpand={() => {
+                cancelHoverDismissal();
+                if (showDetails !== "selected") onSelect(feature.id);
+              }}
+            />
             {feature.candidate && showDetails === "selected" ? (
               <Button
                 appearance="primary"
@@ -590,6 +678,7 @@ function MapContainer(props) {
   };
   const addedDetourFeatures = (props.detourList || []).map((detour, index) => ({
     id: `detour-${detour.placeId || detour.id || index}`,
+    placeId: detour.placeId,
     accessibleName: `${detour.name}, added stop`,
     heading: detour.name,
     category: detour.type,
@@ -605,7 +694,7 @@ function MapContainer(props) {
     id: `candidate-${option.place_id || option.id || index}`,
     accessibleName: `${index + 1}. ${option.name}`,
     heading: option.name,
-    address: option.vicinity || option.formatted_address,
+    previewDetour: props.detourAddController?.previewDetour,
     category: option.type,
     rating: option.rating,
     candidate: true,
@@ -670,7 +759,11 @@ function MapContainer(props) {
     if (!selectedFeatureId) return undefined;
 
     const dismissSelectedFeature = (event) => {
-      if (event.key !== "Escape") return;
+      if (
+        event.key !== "Escape" ||
+        event.target.closest?.(".jaunt-photo-viewer")
+      )
+        return;
       if (selectedFeatureId.startsWith("candidate-")) {
         clearDetourOptionSelection();
       }
@@ -692,6 +785,7 @@ function MapContainer(props) {
         clearDetourOptionSelection();
       }
       setSelectedFeatureId(null);
+      if (hoveredFeatureIdRef.current === featureId) setHoveredFeatureId(null);
     }
     if (
       detailsMode === "hovered" &&
@@ -712,7 +806,15 @@ function MapContainer(props) {
 
   return (
     <APIProvider apiKey={config.GOOGLE_API_KEY}>
-      <div className="jaunt-map" style={{ width: "100%", height: "100%" }}>
+      <div
+        className="jaunt-map"
+        style={{
+          width: "100%",
+          height: "100%",
+          "--jaunt-detour-surface": jauntColors.brand.accentSubtle,
+          "--jaunt-detour-rule": jauntColors.brand.accent,
+        }}
+      >
         <Map
           ref={mapRef}
           cameraControl={props.cameraControl !== false}
@@ -895,7 +997,12 @@ function MapContainer(props) {
               feature={feature}
               iconType={feature.category}
               onClose={closeFeatureDetails}
-              onHover={setHoveredFeatureId}
+              onHover={(featureId) =>
+                setHoveredFeatureId(
+                  (current) =>
+                    featureId || (current === feature.id ? null : current)
+                )
+              }
               onRemoveDetour={props.onRemoveDetour}
               onSelect={setSelectedFeatureId}
               pending={
@@ -944,6 +1051,7 @@ MapContainer.propTypes = {
   detourHighlight: PropTypes.array,
   detourActionsBusy: PropTypes.bool,
   detourAddController: PropTypes.shape({
+    previewDetour: PropTypes.func,
     addErrorId: PropTypes.string,
     addResult: PropTypes.func.isRequired,
     addingId: PropTypes.string,
@@ -972,10 +1080,6 @@ DetourCircle.propTypes = {
   detourPoint: PropTypes.object,
   detourSearchRadius: PropTypes.number,
   showDetourSearchPoint: PropTypes.bool,
-};
-
-MarkerDetails.propTypes = {
-  feature: PropTypes.object.isRequired,
 };
 
 SelectableMapMarker.propTypes = {

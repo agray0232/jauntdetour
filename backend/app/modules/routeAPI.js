@@ -26,20 +26,14 @@ module.exports = {
 
       // Send an axios GET request to the Google Directions api
       axios
-        .get(url)
+        .get(url, { timeout: 10000 })
         .then((response) => {
           // Decode and send the response
           var decodedData = decodePolylines(response.data);
           var finalData = createSummaryData(decodedData);
           resolve(finalData);
         })
-        .catch((error) => {
-          console.log(
-            "ERROR: Unable to get response from the Google Directions API\n User input may be formatted incorrectly" +
-              error.response
-          );
-          reject(error);
-        });
+        .catch(reject);
     });
 
     return promise;
@@ -114,7 +108,6 @@ function createURL(input) {
 
   // Create the final url
   const url = `${urlBase}origin=${formattedOrigin}&destination=${formattedDestination}${formattedWaypoint}&key=${key}`;
-  console.log(url);
   return url;
 }
 

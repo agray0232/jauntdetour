@@ -143,16 +143,77 @@ async function installPlannerApi(
       body: JSON.stringify(createRouteResponse({ hasDetour })),
     });
   });
-  await page.route("**/places**", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(places),
-    });
-  });
+  await page.route(
+    (url) => url.pathname === "/places",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(places),
+      });
+    }
+  );
+  await page.route("**/api/places/autocomplete?*", (route) =>
+    route.fulfill({ json: { suggestions: [] } })
+  );
+  await installStopPhotoApi(page);
+}
+
+async function installStopPhotoApi(
+  page,
+  { outcome = "success", waitFor } = {}
+) {
+  const requests = [];
+  const imageBase = "https://photo-fixture.test";
+  await page.route(`${imageBase}/*.png`, (route) =>
+    outcome === "image-error"
+      ? route.fulfill({ status: 404 })
+      : route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0RgAAAAASUVORK5CYII=",
+            "base64"
+          ),
+        })
+  );
+  await page.route(
+    (url) => /^\/api\/places\/[^/]+\/photo$/.test(url.pathname),
+    async (route) => {
+      const url = new URL(route.request().url());
+      const index = Number(url.searchParams.get("index") || 0);
+      requests.push(url.pathname + url.search);
+      if (waitFor) await waitFor;
+      await route.fulfill({
+        status: outcome === "quota" ? 429 : 200,
+        json: {
+          total: outcome === "empty" ? 0 : 5,
+          photo:
+            outcome === "empty" || outcome === "quota"
+              ? null
+              : {
+                  imageUrl: `${imageBase}/${index}.png`,
+                  googleMapsUri: index
+                    ? `https://maps.google.com/photo/${index}`
+                    : "https://maps.google.com/photo",
+                  authorAttributions: index
+                    ? [{ displayName: `Contributor ${index + 1}` }]
+                    : [
+                        {
+                          displayName: "Avery Traveler",
+                          uri: "https://maps.google.com/contrib/1",
+                        },
+                        { displayName: "Carolina Mountain Photography Club" },
+                      ],
+                },
+        },
+      });
+    }
+  );
+  return requests;
 }
 
 async function installSavedJauntApi(page) {
+  await installStopPhotoApi(page);
   await page.route("**/api/trips/trip-1", async (route) => {
     await route.fulfill({
       status: 200,
@@ -162,10 +223,13 @@ async function installSavedJauntApi(page) {
   });
 }
 
-async function seedPlannerWithDetour(page, { detourList } = {}) {
+async function seedPlannerWithDetour(
+  page,
+  { name = "Paris Mountain", detourList } = {}
+) {
   const route = createRouteResponse({ hasDetour: true }).routes[0];
   await page.addInitScript(
-    ({ persistedRoute, persistedDetours }) => {
+    ({ persistedRoute, name, persistedDetours }) => {
       sessionStorage.setItem(
         "jaunt.tripState",
         JSON.stringify({
@@ -177,7 +241,7 @@ async function seedPlannerWithDetour(page, { detourList } = {}) {
           detourType: "Hike",
           detourList: persistedDetours || [
             {
-              name: "Paris Mountain",
+              name,
               placeId: "place-1",
               type: "Hike",
               lat: 34.9,
@@ -201,7 +265,7 @@ async function seedPlannerWithDetour(page, { detourList } = {}) {
         })
       );
     },
-    { persistedRoute: route, persistedDetours: detourList }
+    { persistedRoute: route, name, persistedDetours: detourList }
   );
 }
 
@@ -283,6 +347,7 @@ module.exports = {
   installAuthorizedAuth,
   installPlannerApi,
   installSavedJauntApi,
+  installStopPhotoApi,
   moveCompactSheetToPeek,
   readGoogleMapsQr,
   searchForDetours,

@@ -23,6 +23,7 @@ describe("placesAPI", () => {
             {
               name: "Starbucks",
               place_id: "ChIJ1234",
+              photos: [{ photo_reference: "temporary-photo-reference" }],
               geometry: {
                 location: {
                   lat: 40.7128,
@@ -53,6 +54,8 @@ describe("placesAPI", () => {
       expect(result.results).toBeDefined();
       expect(result.results.length).toBe(2);
       expect(result.results[0].name).toBe("Starbucks");
+      expect(result.results[0].place_id).toBe("ChIJ1234");
+      expect(result.results[0]).not.toHaveProperty("photos");
     });
 
     it("should handle API errors", async () => {

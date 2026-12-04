@@ -25,6 +25,10 @@ function initializeBackendTelemetry({
       http: {
         ignoreIncomingRequestHook: (request) =>
           sanitizeUrlPath(request && request.url) === "/test",
+        ignoreOutgoingRequestHook: (request) =>
+          /\/v1\/places\/[^/]+\/photos\/[^/]+\/media$/.test(
+            sanitizeUrlPath(request.path)
+          ),
         requestHook: sanitizeHttpSpan,
       },
       postgreSql: {

@@ -1,6 +1,9 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import MapContainer from "./MapContainer";
+import { getPlacePhoto } from "../scripts/PlacePhotoRequester";
+
+jest.mock("../scripts/PlacePhotoRequester");
 
 const mockMapProps = jest.fn();
 const mockInfoWindowProps = jest.fn();
@@ -112,6 +115,7 @@ function createProps(overrides = {}) {
 
 describe("MapContainer", () => {
   beforeEach(() => {
+    getPlacePhoto.mockImplementation(() => new Promise(() => {}));
     mockMapProps.mockClear();
     mockInfoWindowProps.mockClear();
     mockPinProps.mockClear();
@@ -560,7 +564,8 @@ describe("MapContainer", () => {
     });
     expect(screen.getByText("Paris Mountain")).toBeInTheDocument();
     expect(details).toHaveTextContent("Hike");
-    expect(details).toHaveTextContent("4.7 rating");
+    expect(within(details).getByText("Rating")).toBeVisible();
+    expect(within(details).getByText("4.7")).toBeVisible();
     expect(details).toHaveTextContent("+ 18 min");
     fireEvent.click(
       screen.getByRole("button", { name: "Actions for Paris Mountain" })
@@ -578,7 +583,7 @@ describe("MapContainer", () => {
     jest.useRealTimers();
   });
 
-  test("shows detour actions and close controls on hover and selection", () => {
+  test("keeps detour actions and one photo request when a hover becomes selected", () => {
     const props = createProps({
       detourList: [
         {
@@ -599,15 +604,207 @@ describe("MapContainer", () => {
     expect(
       screen.getByRole("button", { name: "Actions for Paris Mountain" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Close details" })
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading place photo")).toBeInTheDocument();
+    expect(getPlacePhoto).toHaveBeenCalledTimes(1);
 
     fireEvent.mouseLeave(marker);
     fireEvent.click(marker);
+    expect(getPlacePhoto).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("button", { name: "Actions for Paris Mountain" })
     ).toBeInTheDocument();
+  });
+
+  describe("added-stop photos", () => {
+    const stop = {
+      name: "Paris Mountain",
+      placeId: "one",
+      type: "Hike",
+      rating: 4.7,
+      addedTime: 18,
+      lat: 34.9,
+      lng: -82.4,
+    };
+    const photo = {
+      imageUrl: "https://example.org/photo",
+      googleMapsUri: "https://maps.google.com/photo",
+      authorAttributions: [
+        { displayName: "Maya", uri: "https://maps.google.com/maya" },
+        { displayName: "Avery" },
+      ],
+    };
+    const marker = (name = stop.name) =>
+      screen.getByRole("button", { name: `${name}, added stop` });
+
+    test("loads only for visible eligible stops and discards a late result", async () => {
+      let resolveFirst;
+      getPlacePhoto.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+      );
+      const { rerender } = render(
+        <MapContainer
+          {...createProps({
+            detourList: [
+              stop,
+              { ...stop, name: "Falls", placeId: "two" },
+              { ...stop, name: "Legacy", placeId: null, id: "local" },
+            ],
+          })}
+        />
+      );
+      expect(getPlacePhoto).not.toHaveBeenCalled();
+      fireEvent.mouseEnter(marker("Legacy"));
+      expect(screen.getByText("No photo available")).toBeVisible();
+      expect(getPlacePhoto).not.toHaveBeenCalled();
+      fireEvent.click(marker());
+      const signal = getPlacePhoto.mock.calls[0][1];
+      fireEvent.mouseEnter(marker("Falls"));
+      expect(screen.getAllByLabelText("Loading place photo")).toHaveLength(2);
+      expect(getPlacePhoto.mock.calls.map(([id]) => id)).toEqual([
+        "one",
+        "two",
+      ]);
+      rerender(
+        <MapContainer
+          {...createProps({
+            detourList: [{ ...stop, name: "Falls", placeId: "two" }],
+          })}
+        />
+      );
+      expect(signal.aborted).toBe(true);
+      await act(async () => resolveFirst({ photo, total: 1 }));
+      expect(screen.queryByAltText(stop.name)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("dialog", { name: "Falls details" })
+      ).toBeVisible();
+    });
+
+    test("reveals the image and all credits together, without reloading on selection", async () => {
+      getPlacePhoto.mockResolvedValue({ photo, total: 1 });
+      render(<MapContainer {...createProps({ detourList: [stop] })} />);
+      fireEvent.mouseEnter(marker());
+      const image = await screen.findByAltText(stop.name);
+      expect(image).not.toBeVisible();
+      expect(screen.queryByText("Maya")).not.toBeInTheDocument();
+      fireEvent.load(image);
+      expect(image).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Next photo" })).toBeNull();
+      expect(screen.queryByText("Maya")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /enlarge photo/i }));
+      expect(screen.getByRole("link", { name: "Maya" })).toHaveAttribute(
+        "href",
+        photo.authorAttributions[0].uri
+      );
+      expect(screen.getByText("Avery")).toBeVisible();
+      expect(screen.getByRole("link", { name: /view photo/i })).toHaveAttribute(
+        "href",
+        photo.googleMapsUri
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Close photo" }));
+      fireEvent.click(marker());
+      expect(screen.getByAltText(stop.name)).toBe(image);
+      expect(getPlacePhoto).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+      fireEvent.click(marker());
+      expect(await screen.findByAltText(stop.name)).not.toBe(image);
+      expect(getPlacePhoto).toHaveBeenCalledTimes(2);
+    });
+
+    test("wraps the gallery and replaces credits only when the new image loads", async () => {
+      getPlacePhoto.mockImplementation(async (id, signal, index) => ({
+        total: 5,
+        photo: {
+          ...photo,
+          imageUrl: `https://example.org/${index}`,
+          authorAttributions: [{ displayName: `Author ${index + 1}` }],
+        },
+      }));
+      render(<MapContainer {...createProps({ detourList: [stop] })} />);
+      fireEvent.click(marker());
+      fireEvent.load(await screen.findByAltText(stop.name));
+      const previous = screen.getByRole("button", { name: "Previous photo" });
+      fireEvent.click(previous);
+      expect(screen.queryByText("Author 1")).toBeNull();
+      fireEvent.load(await screen.findByAltText(stop.name));
+      fireEvent.click(screen.getByRole("button", { name: /enlarge photo/i }));
+      expect(screen.getByText("Author 5")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Close photo" }));
+      fireEvent.keyDown(previous, { key: "ArrowRight" });
+      fireEvent.load(await screen.findByAltText(stop.name));
+      fireEvent.click(screen.getByRole("button", { name: /enlarge photo/i }));
+      expect(screen.getByText("Author 1")).toBeVisible();
+      expect(getPlacePhoto.mock.calls.map((call) => call[2])).toEqual([
+        0, 4, 0,
+      ]);
+    });
+
+    test("a horizontal swipe can leave a failed slide without treating vertical scrolling as navigation", async () => {
+      getPlacePhoto.mockImplementation(async (id, signal, index) => {
+        if (index === 1) throw new Error("Unavailable");
+        return { total: 3, photo };
+      });
+      render(<MapContainer {...createProps({ detourList: [stop] })} />);
+      fireEvent.click(marker());
+      fireEvent.load(await screen.findByAltText(stop.name));
+      const gallery = screen.getByRole("figure", {
+        name: `${stop.name} photos`,
+      });
+      const swipe = (clientX, clientY) => {
+        fireEvent.touchStart(gallery, {
+          touches: [{ clientX: 120, clientY: 60 }],
+        });
+        fireEvent.touchEnd(gallery, { changedTouches: [{ clientX, clientY }] });
+      };
+      swipe(117, 5);
+      expect(getPlacePhoto).toHaveBeenCalledTimes(1);
+      swipe(30, 60);
+      expect(await screen.findByText("No photo available")).toBeVisible();
+      expect(screen.queryByText("Maya")).not.toBeInTheDocument();
+      swipe(32, 63);
+      fireEvent.load(await screen.findByAltText(stop.name));
+      expect(screen.getByText("3 / 3")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: /enlarge photo/i })
+      ).toBeVisible();
+      expect(getPlacePhoto.mock.calls.map((call) => call[2])).toEqual([
+        0, 1, 2,
+      ]);
+    });
+
+    test.each(["no photo", "quota", "broken image"])(
+      "keeps stop details after %s",
+      async (failure) => {
+        if (failure === "quota")
+          getPlacePhoto.mockRejectedValue(new Error("429"));
+        else
+          getPlacePhoto.mockResolvedValue({
+            photo: failure === "no photo" ? null : photo,
+            total: failure === "no photo" ? 0 : 1,
+          });
+        render(<MapContainer {...createProps({ detourList: [stop] })} />);
+        fireEvent.click(marker());
+        if (failure === "broken image")
+          fireEvent.error(await screen.findByAltText(stop.name));
+        const card = within(
+          screen.getByRole("dialog", { name: `${stop.name} details` })
+        );
+        expect(await card.findByText("No photo available")).toBeVisible();
+        expect(card.queryByRole("img")).not.toBeInTheDocument();
+        expect(card.queryByRole("link")).not.toBeInTheDocument();
+        for (const text of [
+          "Detour type",
+          "Hike",
+          "Rating",
+          "4.7",
+          "Added time",
+          "+ 18 min",
+        ])
+          expect(card.getByText(text)).toBeVisible();
+      }
+    );
   });
 
   test("keeps a hover preview open while moving from marker to card", () => {
@@ -685,7 +882,7 @@ describe("MapContainer", () => {
     );
   });
 
-  test("closes a hover preview until the marker is entered again", () => {
+  test("closing a selected stop clears its hover until the marker is entered again", () => {
     const props = createProps({
       detourList: [
         {
@@ -703,6 +900,7 @@ describe("MapContainer", () => {
     });
 
     fireEvent.mouseEnter(marker);
+    fireEvent.click(marker);
     fireEvent.click(screen.getByRole("button", { name: "Close details" }));
     expect(
       screen.queryByRole("dialog", { name: "Paris Mountain details" })
@@ -941,9 +1139,35 @@ describe("MapContainer", () => {
     delete window.google;
   });
 
-  test("shows candidate details on hover and adds from persistent selection", () => {
+  test("a warm candidate card immediately renders its estimate on every open", () => {
+    const previewDetour = Object.assign(jest.fn(), { getAddedTime: () => 0 });
+    const detour = {
+      place_id: "one",
+      name: "Park",
+      geometry: { location: { lat: 34.9, lng: -82.4 } },
+    };
+    render(
+      <MapContainer
+        {...createProps({
+          detourOptions: [detour],
+          detourAddController: { addResult: jest.fn(), previewDetour },
+        })}
+      />
+    );
+    const marker = screen.getByRole("button", { name: "1. Park" });
+    for (let visit = 0; visit < 2; visit++) {
+      fireEvent.click(marker);
+      expect(screen.queryByText("Calculating...")).not.toBeInTheDocument();
+      expect(screen.getByText("+ 0 min")).toBeVisible();
+      fireEvent.keyDown(document, { key: "Escape" });
+    }
+    expect(previewDetour).not.toHaveBeenCalled();
+  });
+
+  test("shows candidate travel time on hover and adds from persistent selection", async () => {
     jest.useFakeTimers();
     const addResult = jest.fn();
+    const previewDetour = jest.fn().mockResolvedValue({ addedTime: 18 });
     const detour = {
       name: "Paris Mountain",
       place_id: "place-1",
@@ -958,6 +1182,7 @@ describe("MapContainer", () => {
           detourAddController: {
             addErrorId: null,
             addResult,
+            previewDetour,
             addingId: null,
           },
           detourOptions: [detour],
@@ -969,8 +1194,14 @@ describe("MapContainer", () => {
     fireEvent.mouseEnter(marker);
     expect(
       screen.getByRole("dialog", { name: "Paris Mountain details" })
-    ).toHaveTextContent("Greenville County");
-    expect(screen.getByText("4.7 rating")).toBeVisible();
+    ).not.toHaveTextContent("Greenville County");
+    expect(screen.getByText("4.7")).toBeVisible();
+    expect(screen.getByText("Potential added time")).toBeVisible();
+    expect(screen.getByText("Calculating...")).toBeVisible();
+    expect(await screen.findByText("+ 18 min")).toBeVisible();
+    expect(previewDetour).toHaveBeenCalledWith("place-1");
+    expect(screen.getByLabelText("Loading place photo")).toBeVisible();
+    expect(getPlacePhoto).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByRole("button", { name: "Add to Jaunt" })
     ).not.toBeInTheDocument();
@@ -983,6 +1214,7 @@ describe("MapContainer", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add to Jaunt" }));
     expect(addResult).toHaveBeenCalledWith(detour);
+    expect(previewDetour).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
   });
 });
