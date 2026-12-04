@@ -12,6 +12,8 @@ Technical documentation for the JauntDetour road trip planning application.
 
 JauntDetour uses the Google Maps APIs to build routes and find detours along them. The backend persists user accounts and their saved trips and detours so users can save and load their plans.
 
+See [Google Maps Platform caching and attribution](google-maps-platform.md) before changing how the app loads detour photos or reuses route estimates.
+
 ---
 
 ## Architecture Decisions
