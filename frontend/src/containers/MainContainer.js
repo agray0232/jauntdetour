@@ -7,18 +7,20 @@ let matchStateToProps = (state) => {
 
 let matchDispatchToProps = (dispatch) => {
   return {
-    setOrigin: (origin) =>
+    setOrigin: (origin, placeId = null) =>
       dispatch({
         type: "SET_ORIGIN",
         data: {
           origin: origin,
+          placeId,
         },
       }),
-    setDestination: (destination) =>
+    setDestination: (destination, placeId = null) =>
       dispatch({
         type: "SET_DESTINATION",
         data: {
           destination: destination,
+          placeId,
         },
       }),
     setRoute: (route) =>

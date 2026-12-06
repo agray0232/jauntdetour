@@ -6,11 +6,17 @@ export default function applyTripView(dispatch, { trip, route, detours }) {
   dispatch({ type: "CLEAR_ALL" });
   dispatch({
     type: "SET_ORIGIN",
-    data: { origin: (trip.origin && trip.origin.address) || "" },
+    data: {
+      origin: (trip.origin && trip.origin.address) || "",
+      placeId: (trip.origin && trip.origin.placeId) || null,
+    },
   });
   dispatch({
     type: "SET_DESTINATION",
-    data: { destination: (trip.destination && trip.destination.address) || "" },
+    data: {
+      destination: (trip.destination && trip.destination.address) || "",
+      placeId: (trip.destination && trip.destination.placeId) || null,
+    },
   });
   if (route) {
     dispatch({ type: "SET_ROUTE", data: { route } });

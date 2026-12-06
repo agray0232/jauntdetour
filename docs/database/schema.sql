@@ -36,8 +36,8 @@ CREATE TABLE trips (
     trip_id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id          UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     trip_name        VARCHAR(255) NOT NULL,
-    origin           JSONB NOT NULL,                  -- {lat, lng, address}
-    destination      JSONB NOT NULL,                  -- {lat, lng, address}
+    origin           JSONB NOT NULL,                  -- {lat, lng, address, placeId?}
+    destination      JSONB NOT NULL,                  -- {lat, lng, address, placeId?}
     route_polyline   TEXT,                            -- Google encoded polyline
     distance_meters  INTEGER,                         -- cached from Directions API
     duration_seconds INTEGER,                         -- cached from Directions API

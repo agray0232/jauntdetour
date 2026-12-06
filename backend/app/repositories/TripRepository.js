@@ -55,8 +55,8 @@ class TripRepository {
    * @param {object} trip
    * @param {string} trip.userId - Owning user's UUID.
    * @param {string} trip.tripName - Human-readable trip name.
-   * @param {object} trip.origin - JSON { lat, lng, address }.
-   * @param {object} trip.destination - JSON { lat, lng, address }.
+   * @param {object} trip.origin - JSON { lat, lng, address, placeId? }.
+   * @param {object} trip.destination - JSON { lat, lng, address, placeId? }.
    * @param {string} [trip.routePolyline] - Google encoded polyline.
    * @param {number} [trip.distanceMeters] - Cached distance.
    * @param {number} [trip.durationSeconds] - Cached duration.

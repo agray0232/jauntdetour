@@ -50,4 +50,17 @@ describe("planner fingerprint", () => {
       createPlannerFingerprint(base)
     );
   });
+
+  it("tracks endpoint place IDs from Redux fields or saved endpoints", () => {
+    const base = { origin: "Atlanta", destination: "Charlotte" };
+    const saved = createPlannerFingerprint({
+      origin: { address: "Atlanta", placeId: "origin-id" },
+      destination: { address: "Charlotte" },
+    });
+
+    expect(
+      createPlannerFingerprint({ ...base, originPlaceId: "origin-id" })
+    ).toBe(saved);
+    expect(createPlannerFingerprint(base)).not.toBe(saved);
+  });
 });

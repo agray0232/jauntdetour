@@ -63,7 +63,9 @@ export default function SaveTrip({
   const {
     user,
     origin,
+    originPlaceId,
     destination,
+    destinationPlaceId,
     route,
     detourList,
     tripName,
@@ -72,7 +74,9 @@ export default function SaveTrip({
     (state) => ({
       user: state.user,
       origin: state.origin,
+      originPlaceId: state.originPlaceId,
       destination: state.destination,
+      destinationPlaceId: state.destinationPlaceId,
       route: state.route,
       detourList: state.detourList,
       tripName: state.tripName,
@@ -109,12 +113,14 @@ export default function SaveTrip({
     (name) =>
       createPlannerFingerprint({
         origin,
+        originPlaceId,
         destination,
+        destinationPlaceId,
         route,
         detourList,
         tripName: name,
       }),
-    [destination, detourList, origin, route]
+    [destination, destinationPlaceId, detourList, origin, originPlaceId, route]
   );
 
   const persist = useCallback(
@@ -124,7 +130,14 @@ export default function SaveTrip({
       const mode = currentTrip ? "update" : "create";
       trackEvent("trip_save_started", { feature: "trip", mode });
       const payload = buildTripPayload(
-        { origin, destination, route, detourList },
+        {
+          origin,
+          originPlaceId,
+          destination,
+          destinationPlaceId,
+          route,
+          detourList,
+        },
         name,
         currentTrip
       );
@@ -215,7 +228,9 @@ export default function SaveTrip({
     },
     [
       origin,
+      originPlaceId,
       destination,
+      destinationPlaceId,
       route,
       detourList,
       currentTrip,

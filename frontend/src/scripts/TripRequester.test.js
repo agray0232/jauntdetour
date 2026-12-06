@@ -60,6 +60,21 @@ describe("buildTripPayload", () => {
     });
   });
 
+  it("stores endpoint place IDs with their locations when available", () => {
+    const payload = buildTripPayload(
+      { ...state, originPlaceId: "origin-id", destinationPlaceId: null },
+      "Coastal drive"
+    );
+
+    expect(payload.origin).toEqual({
+      address: "San Francisco, CA",
+      lat: 37.77,
+      lng: -122.42,
+      placeId: "origin-id",
+    });
+    expect(payload.destination).not.toHaveProperty("placeId");
+  });
+
   it("sums distance and duration across all legs and takes the encoded polyline", () => {
     const payload = buildTripPayload(state, "Coastal drive");
 

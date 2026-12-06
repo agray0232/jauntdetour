@@ -127,8 +127,8 @@ describe("RouteForm", () => {
       "Address",
       {}
     );
-    expect(props.setOrigin).toHaveBeenCalledWith("Atlanta, GA");
-    expect(props.setDestination).toHaveBeenCalledWith("Charlotte, NC");
+    expect(props.setOrigin).toHaveBeenCalledWith("Atlanta, GA", null);
+    expect(props.setDestination).toHaveBeenCalledWith("Charlotte, NC", null);
     expect(props.setTripSummary).toHaveBeenCalledWith(route.summary);
     expect(props.onRouteReady).toHaveBeenCalledTimes(1);
     expect(trackEvent).toHaveBeenNthCalledWith(1, "route_search_started", {
@@ -175,8 +175,45 @@ describe("RouteForm", () => {
       "Address",
       {}
     );
-    expect(props.setOrigin).toHaveBeenCalledWith("Ashland Start");
-    expect(props.setDestination).toHaveBeenCalledWith("Ashland Destination");
+    expect(props.setOrigin).toHaveBeenCalledWith(
+      "Ashland Start",
+      "place-start"
+    );
+    expect(props.setDestination).toHaveBeenCalledWith(
+      "Ashland Destination",
+      "place-destination"
+    );
+  });
+
+  it("keeps stored endpoint place IDs only while their labels are unedited", async () => {
+    const route = { summary: {}, legs: [] };
+    const getRoute = jest.fn().mockResolvedValue({ routes: [route] });
+    RouteRequester.mockImplementation(() => ({ getRoute }));
+    const props = createProps({
+      origin: "Ashland Start",
+      originPlaceId: "place-start",
+      destination: "Charlotte",
+      destinationPlaceId: "place-charlotte",
+    });
+    renderForm(props);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Destination" }), {
+      target: { value: "Raleigh" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create route" }));
+
+    await waitFor(() => expect(props.setRoute).toHaveBeenCalledWith(route));
+    expect(getRoute).toHaveBeenCalledWith(
+      "place_id:place-start",
+      "Raleigh",
+      "Address",
+      {}
+    );
+    expect(props.setOrigin).toHaveBeenCalledWith(
+      "Ashland Start",
+      "place-start"
+    );
+    expect(props.setDestination).toHaveBeenCalledWith("Raleigh", null);
   });
 
   it("falls back to edited free text after a suggestion was selected", async () => {
@@ -230,9 +267,12 @@ describe("RouteForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create route" }));
 
     await waitFor(() =>
-      expect(props.setOrigin).toHaveBeenCalledWith("Ashland Start")
+      expect(props.setOrigin).toHaveBeenCalledWith(
+        "Ashland Start",
+        "place-start"
+      )
     );
-    expect(props.setDestination).toHaveBeenCalledWith("Athens, GA");
+    expect(props.setDestination).toHaveBeenCalledWith("Athens, GA", null);
   });
 
   it("replaces free text with the locations resolved by Google", async () => {
@@ -260,9 +300,9 @@ describe("RouteForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create route" }));
 
     await waitFor(() =>
-      expect(props.setOrigin).toHaveBeenCalledWith("Ashland, OH 44805")
+      expect(props.setOrigin).toHaveBeenCalledWith("Ashland, OH 44805", null)
     );
-    expect(props.setDestination).toHaveBeenCalledWith("Lexington, KY");
+    expect(props.setDestination).toHaveBeenCalledWith("Lexington, KY", null);
     expect(screen.getByRole("textbox", { name: "Start" })).toHaveValue(
       "Ashland, OH 44805"
     );

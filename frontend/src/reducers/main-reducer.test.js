@@ -63,3 +63,30 @@ describe("mainReducer — trip name and current trip", () => {
     expect(cleared.tripsRevision).toBe(1);
   });
 });
+
+describe("mainReducer — endpoint place IDs", () => {
+  it("replaces endpoint place IDs together with their labels", () => {
+    let state = mainReducer(undefined, {
+      type: "SET_ORIGIN",
+      data: { origin: "Atlanta", placeId: "origin-id" },
+    });
+    state = mainReducer(state, {
+      type: "SET_DESTINATION",
+      data: { destination: "Charlotte", placeId: "destination-id" },
+    });
+    expect(state).toMatchObject({
+      originPlaceId: "origin-id",
+      destinationPlaceId: "destination-id",
+    });
+
+    state = mainReducer(state, {
+      type: "SET_ORIGIN",
+      data: { origin: "Macon" },
+    });
+    expect(state.originPlaceId).toBeNull();
+    expect(mainReducer(state, { type: "CLEAR_ALL" })).toMatchObject({
+      originPlaceId: null,
+      destinationPlaceId: null,
+    });
+  });
+});

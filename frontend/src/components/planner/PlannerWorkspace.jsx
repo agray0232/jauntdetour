@@ -475,7 +475,9 @@ export default function PlannerWorkspace(props) {
 
   const fingerprint = createPlannerFingerprint({
     origin: props.origin,
+    originPlaceId: props.originPlaceId,
     destination: props.destination,
+    destinationPlaceId: props.destinationPlaceId,
     route: props.route,
     detourList: props.detourList,
     tripName: props.tripName,
@@ -621,7 +623,9 @@ export default function PlannerWorkspace(props) {
               {editingRoute ? (
                 <RouteForm
                   origin={props.origin}
+                  originPlaceId={props.originPlaceId}
                   destination={props.destination}
+                  destinationPlaceId={props.destinationPlaceId}
                   detourList={props.detourList}
                   setOrigin={props.setOrigin}
                   setDestination={props.setDestination}
@@ -706,8 +710,14 @@ export default function PlannerWorkspace(props) {
             >
               {props.showDetourButton ? (
                 <ExportWorkspace
-                  origin={props.origin}
-                  destination={props.destination}
+                  origin={{
+                    address: props.origin,
+                    placeId: props.originPlaceId,
+                  }}
+                  destination={{
+                    address: props.destination,
+                    placeId: props.destinationPlaceId,
+                  }}
                   detourList={props.detourList}
                 />
               ) : null}
@@ -753,7 +763,9 @@ export default function PlannerWorkspace(props) {
 
 PlannerWorkspace.propTypes = {
   origin: PropTypes.oneOfType([PropTypes.object, PropTypes.string]),
+  originPlaceId: PropTypes.string,
   destination: PropTypes.oneOfType([PropTypes.object, PropTypes.string]),
+  destinationPlaceId: PropTypes.string,
   currentTrip: PropTypes.object,
   tripSummary: PropTypes.object,
   tripName: PropTypes.string,

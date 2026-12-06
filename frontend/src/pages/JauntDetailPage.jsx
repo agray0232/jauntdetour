@@ -509,8 +509,14 @@ export default function JauntDetailPage() {
 
           <GoogleMapsHandoff
             appearance="secondary"
-            origin={trip.origin?.address || ""}
-            destination={trip.destination?.address || ""}
+            origin={{
+              address: trip.origin?.address || "",
+              placeId: trip.origin?.placeId,
+            }}
+            destination={{
+              address: trip.destination?.address || "",
+              placeId: trip.destination?.placeId,
+            }}
             detourList={detours}
             onOpen={() => {
               trackEvent("trip_export_opened", {
