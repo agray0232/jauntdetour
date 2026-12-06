@@ -33,6 +33,10 @@ This project uses GitHub Actions for continuous integration and deployment. The 
 - Does NOT push images
 - Does NOT deploy
 
+The browser tests require the `REACT_APP_GOOGLE_API_KEY` repository secret.
+The CI/CD pipeline explicitly forwards this secret when calling the reusable
+Lint and Test workflow; reusable workflows do not receive secrets automatically.
+
 ### Deployment
 
 - Runs only on pushes to main branch

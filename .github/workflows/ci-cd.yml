@@ -19,6 +19,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/lint-and-test.yml
+    secrets:
+      REACT_APP_GOOGLE_API_KEY: ${{ secrets.REACT_APP_GOOGLE_API_KEY }}
 
   detect-changes:
     needs: lint-and-test

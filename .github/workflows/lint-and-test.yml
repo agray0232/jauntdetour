@@ -9,6 +9,10 @@ on:
       - main
       - development
   workflow_call:
+    secrets:
+      REACT_APP_GOOGLE_API_KEY:
+        description: Google Maps API key for frontend browser tests
+        required: true
 
 jobs:
   detect-changes:
