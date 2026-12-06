@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import PropTypes from "prop-types";
 import {
   Button,
@@ -24,9 +30,9 @@ import {
   SearchRegular,
 } from "@fluentui/react-icons";
 import DetourRequester from "../../../scripts/DetourRequester";
-import RouteRequester from "../../../scripts/RouteRequester";
+import { createDetourPreviewer } from "../build-workflow/routeMutations";
 import { trackEvent } from "../../../telemetry/telemetry";
-import { getRoutePoint } from "./discoverRoute";
+import { getRoutePoint, getVisibleDetourOptions } from "./discoverRoute";
 import {
   jauntColors,
   jauntRadius,
@@ -288,6 +294,27 @@ export default function DiscoverWorkspace(props) {
   const addPropsRef = useRef(props);
   const addingRef = useRef(false);
   addPropsRef.current = props;
+  const { origin, destination, detourList, tripSummary } = props;
+  const baselineTime = tripSummary?.time;
+  const previewDetour = useMemo(
+    () =>
+      createDetourPreviewer({
+        origin,
+        destination,
+        detours: detourList,
+        baselineTime,
+      }),
+    [origin, destination, detourList, baselineTime]
+  );
+  const { detourOptions, mutationPending } = props;
+  useEffect(() => {
+    if (mutationPending) return undefined;
+    const candidates = getVisibleDetourOptions(detourOptions, detourList);
+    return previewDetour.preload(
+      candidates.map(({ option }) => option.place_id)
+    );
+  }, [detourOptions, detourList, mutationPending, previewDetour]);
+
   const selectedId = props.detourHighlight.find(
     (option) => option.highlight
   )?.id;
@@ -377,79 +404,65 @@ export default function DiscoverWorkspace(props) {
     }
   };
 
-  const addResult = useCallback(async (result) => {
-    const currentProps = addPropsRef.current;
-    if (currentProps.mutationPending || addingRef.current) {
-      return;
-    }
-    addingRef.current = true;
-    setAddingId(result.place_id);
-    setAddErrorId(null);
-    currentProps.onAddingChange?.(true);
-    trackEvent("detour_add_started", {
-      category: result.type,
-      feature: "detour",
-    });
-    try {
-      const waypointIds = [
-        ...currentProps.detourList.map((detour) => detour.placeId),
-        result.place_id,
-      ];
-      const data = await new RouteRequester().getRoute(
-        currentProps.origin,
-        currentProps.destination,
-        "Address",
-        { waypoints: waypointIds }
-      );
-      const route = data.routes && data.routes[0];
-      if (!route) throw new Error("No route returned");
-      const originalMinutes =
-        (currentProps.tripSummary.time?.hours || 0) * 60 +
-        (currentProps.tripSummary.time?.min || 0);
-      const nextMinutes =
-        (route.summary.time?.hours || 0) * 60 + (route.summary.time?.min || 0);
-      const addedTime = nextMinutes - originalMinutes;
+  const addResult = useCallback(
+    async (result) => {
+      const currentProps = addPropsRef.current;
+      if (currentProps.mutationPending || addingRef.current) {
+        return;
+      }
+      addingRef.current = true;
+      setAddingId(result.place_id);
+      setAddErrorId(null);
+      currentProps.onAddingChange?.(true);
+      trackEvent("detour_add_started", {
+        category: result.type,
+        feature: "detour",
+      });
+      try {
+        const { route, addedTime } = await previewDetour(result.place_id);
 
-      currentProps.setRoute(route);
-      currentProps.setTripSummary(route.summary);
-      currentProps.addDetour({
-        name: result.name,
-        type: result.type,
-        lat: result.geometry.location.lat,
-        lng: result.geometry.location.lng,
-        id: result.id,
-        rating: result.rating,
-        placeId: result.place_id,
-        addedTime,
-      });
-      currentProps.setDetourOptions([]);
-      currentProps.setDetourHighlight([]);
-      setStatus("idle");
-      setAddingId(null);
-      addingRef.current = false;
-      currentProps.onAddingChange?.(false);
-      currentProps.onAdded(result.name, addedTime);
-      trackEvent("detour_added", {
-        category: result.type,
-        countBucket: getCountBucket(currentProps.detourList.length + 1),
-        feature: "detour",
-      });
-    } catch {
-      setAddingId(null);
-      addingRef.current = false;
-      currentProps.onAddingChange?.(false);
-      setAddErrorId(result.place_id);
-      trackEvent("detour_add_failed", {
-        category: result.type,
-        failureClass: "route_update_failed",
-        feature: "detour",
-      });
-    }
-  }, []);
+        currentProps.setRoute(route);
+        currentProps.setTripSummary(route.summary);
+        currentProps.addDetour({
+          name: result.name,
+          type: result.type,
+          lat: result.geometry.location.lat,
+          lng: result.geometry.location.lng,
+          id: result.id,
+          rating: result.rating,
+          placeId: result.place_id,
+          addedTime,
+        });
+        currentProps.setDetourOptions([]);
+        currentProps.setDetourHighlight([]);
+        setStatus("idle");
+        setAddingId(null);
+        addingRef.current = false;
+        currentProps.onAddingChange?.(false);
+        currentProps.onAdded(result.name, addedTime);
+        trackEvent("detour_added", {
+          category: result.type,
+          countBucket: getCountBucket(currentProps.detourList.length + 1),
+          feature: "detour",
+        });
+      } catch {
+        setAddingId(null);
+        addingRef.current = false;
+        currentProps.onAddingChange?.(false);
+        setAddErrorId(result.place_id);
+        trackEvent("detour_add_failed", {
+          category: result.type,
+          failureClass: "route_update_failed",
+          feature: "detour",
+        });
+      }
+    },
+    [previewDetour]
+  );
 
   useEffect(() => {
-    onAddControllerChange?.({ addErrorId, addResult, addingId });
-  }, [addErrorId, addResult, addingId, onAddControllerChange]);
+    onAddControllerChange?.({ addErrorId, addResult, addingId, previewDetour });
+  }, [addErrorId, addResult, addingId, previewDetour, onAddControllerChange]);
 
   useEffect(() => () => onAddControllerChange?.(null), [onAddControllerChange]);
 

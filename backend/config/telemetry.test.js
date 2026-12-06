@@ -40,6 +40,7 @@ describe("initializeBackendTelemetry", () => {
       instrumentationOptions: {
         http: {
           ignoreIncomingRequestHook: expect.any(Function),
+          ignoreOutgoingRequestHook: expect.any(Function),
           requestHook: expect.any(Function),
         },
         postgreSql: {
@@ -49,5 +50,15 @@ describe("initializeBackendTelemetry", () => {
         },
       },
     });
+    const { http } =
+      useAzureMonitorImpl.mock.calls[0][0].instrumentationOptions;
+    expect(
+      http.ignoreOutgoingRequestHook({
+        path: "/v1/places/id/photos/expiring/media?maxWidthPx=480",
+      })
+    ).toBe(true);
+    expect(http.ignoreOutgoingRequestHook({ path: "/v1/places/id" })).toBe(
+      false
+    );
   });
 });
