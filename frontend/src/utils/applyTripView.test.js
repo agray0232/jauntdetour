@@ -1,5 +1,6 @@
 import mainReducer from "../reducers/main-reducer";
 import applyTripView from "./applyTripView";
+import { createPlannerFingerprint } from "../components/planner/build-workflow/plannerFingerprint";
 
 describe("applyTripView", () => {
   it("replaces in-progress planning state with the saved Jaunt snapshot", () => {
@@ -53,5 +54,32 @@ describe("applyTripView", () => {
       },
     });
     expect(state.currentTrip.savedFingerprint).toEqual(expect.any(String));
+  });
+
+  it("restores saved endpoint place IDs and treats older Jaunts as ID-less", () => {
+    let state = mainReducer(
+      { ...mainReducer(undefined, {}), originPlaceId: "stale-id" },
+      {}
+    );
+    const dispatch = (action) => {
+      state = mainReducer(state, action);
+    };
+    const route = { overview_polyline: { points: "saved-polyline" } };
+    const trip = {
+      tripId: 42,
+      tripName: "Mountain weekend",
+      origin: { address: "Atlanta, GA", placeId: "origin-id" },
+      destination: { address: "Asheville, NC" },
+    };
+
+    applyTripView(dispatch, { trip, route, detours: [] });
+
+    expect(state).toMatchObject({
+      originPlaceId: "origin-id",
+      destinationPlaceId: null,
+    });
+    expect(state.currentTrip.savedFingerprint).toBe(
+      createPlannerFingerprint({ ...state, detourList: state.detourList })
+    );
   });
 });

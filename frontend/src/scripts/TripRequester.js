@@ -15,14 +15,23 @@ import log from "../utils/logger";
  * so we fall back to `fallback` — the saved values captured when the trip was
  * loaded — to avoid wiping them on update.
  *
- * @param {object} state - Redux state ({ origin, destination, route, detourList }).
+ * @param {object} state - Redux state ({ origin, originPlaceId, destination,
+ *   destinationPlaceId, route, detourList }). Endpoint place IDs are stored
+ *   with their location when present.
  * @param {string} tripName - The name the user entered for the trip.
  * @param {object} [fallback] - Saved trip values ({ origin, destination,
  *   routePolyline, distanceMeters, durationSeconds }) used when no live legs.
  * @returns {object} The request body for POST/PUT /api/trips.
  */
 export function buildTripPayload(state, tripName, fallback = null) {
-  const { origin, destination, route, detourList } = state;
+  const {
+    origin,
+    originPlaceId,
+    destination,
+    destinationPlaceId,
+    route,
+    detourList,
+  } = state;
   const legs = (route && route.legs) || [];
   const firstLeg = legs[0] || {};
   const lastLeg = legs[legs.length - 1] || {};
@@ -52,6 +61,7 @@ export function buildTripPayload(state, tripName, fallback = null) {
           address: origin || "",
           lat: startLocation.lat ?? null,
           lng: startLocation.lng ?? null,
+          ...(originPlaceId && { placeId: originPlaceId }),
         }
       : fb.origin || { address: origin || "", lat: null, lng: null },
     destination: hasLegs
@@ -59,6 +69,7 @@ export function buildTripPayload(state, tripName, fallback = null) {
           address: destination || "",
           lat: endLocation.lat ?? null,
           lng: endLocation.lng ?? null,
+          ...(destinationPlaceId && { placeId: destinationPlaceId }),
         }
       : fb.destination || { address: destination || "", lat: null, lng: null },
     routePolyline,

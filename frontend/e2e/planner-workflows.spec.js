@@ -138,7 +138,7 @@ test("planner QR handoff preserves stops and fits desktop and compact layouts", 
     description.x + description.width
   );
   expect(new URL(directURL).searchParams.get("waypoints")).toBe(
-    detourList.map((detour) => `${detour.lat},${detour.lng}`).join("|")
+    detourList.map((detour) => detour.name).join("|")
   );
   await testInfo.attach("maps-handoff-panel", {
     body: await page.screenshot(),
@@ -190,9 +190,8 @@ test("planner QR handoff preserves stops and fits desktop and compact layouts", 
     origin: "Atlanta, GA",
     destination: "Charlotte, NC",
     travelmode: "driving",
-    waypoints: detourList
-      .map((detour) => `${detour.lat},${detour.lng}`)
-      .join("|"),
+    waypoints: detourList.map((detour) => detour.name).join("|"),
+    waypoint_place_ids: detourList.map((detour) => detour.placeId).join("|"),
   });
   await expect(
     dialog.getByRole("link", { name: "Open in Google Maps" })
@@ -281,4 +280,37 @@ test("planner QR handoff blocks routes over the Maps stop limit", async ({
   await expect(
     page.getByRole("img", { name: "Google Maps route QR code" })
   ).toHaveCount(0);
+});
+test("planner handoff keeps mixed place IDs aligned in direct and QR URLs", async ({
+  page,
+}, testInfo) => {
+  await seedPlannerWithDetour(page, {
+    originPlaceId: "origin-place",
+    detourList: [
+      { name: "Stop 1", placeId: "place-1", lat: 34.1, lng: -82 },
+      { name: "Stop 2", lat: 34.2, lng: -82 },
+    ],
+  });
+  await page.addInitScript(() => {
+    window.open = (url) => {
+      window.mapsExportURL = url;
+      return null;
+    };
+  });
+  await page.goto("/plan", { waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Export" }).click();
+  await page.getByRole("button", { name: "Open in Google Maps" }).click();
+  const directURL = await page.evaluate(() => window.mapsExportURL);
+  expect(Object.fromEntries(new URL(directURL).searchParams)).toEqual({
+    api: "1",
+    origin: "Atlanta, GA",
+    origin_place_id: "origin-place",
+    destination: "Charlotte, NC",
+    travelmode: "driving",
+    waypoints: "34.1,-82|34.2,-82",
+  });
+  if (testInfo.project.metadata.compact) return;
+
+  await page.getByRole("button", { name: "Take your Jaunt with you" }).click();
+  expect(await readGoogleMapsQr(page)).toBe(directURL);
 });

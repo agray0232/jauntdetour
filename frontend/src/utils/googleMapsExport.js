@@ -6,18 +6,62 @@ function locationQuery(location) {
   return (location?.address || location?.name || "").trim();
 }
 
+function locationPlaceId(location) {
+  const placeId = typeof location === "object" ? location?.placeId : null;
+  return typeof placeId === "string" ? placeId.trim() : "";
+}
+
+function locationLabel(location) {
+  if (typeof location === "string") return location.trim();
+  return (location?.name || location?.address || "").trim();
+}
+
+// Google Maps apps show coordinate waypoints as "Dropped pin" even when a place
+// ID is supplied, so ID'd stops use their label as the location value.
+function placeQuery(location) {
+  const placeId = locationPlaceId(location);
+  const label = locationLabel(location);
+  return placeId && label ? { query: label, placeId } : null;
+}
+
+function setEndpoint(params, key, location) {
+  const place = placeQuery(location);
+  params.set(key, place ? place.query : locationQuery(location));
+  if (place) params.set(`${key}_place_id`, place.placeId);
+}
+
+function isSafeListValue(value) {
+  return !value.includes("|");
+}
+
 export function generateGoogleMapsURL(origin, destination, detourList = []) {
   const url = new URL("https://www.google.com/maps/dir/");
-  url.search = new URLSearchParams({
-    api: "1",
-    origin: locationQuery(origin),
-    destination: locationQuery(destination),
-    travelmode: "driving",
-  }).toString();
-  const waypoints = detourList.map(locationQuery).filter(Boolean);
-  if (waypoints.length) {
-    url.searchParams.set("waypoints", waypoints.join("|"));
+  const params = new URLSearchParams({ api: "1" });
+  setEndpoint(params, "origin", origin);
+  setEndpoint(params, "destination", destination);
+  params.set("travelmode", "driving");
+
+  const stops = detourList.filter((detour) => locationQuery(detour));
+  const places = stops.map(placeQuery);
+  // waypoint_place_ids is positional, so IDs are only sent when every stop has
+  // one and no value contains the "|" separator; otherwise every stop falls
+  // back to its coordinates so no ID can attach to the wrong stop.
+  const usePlaceIds =
+    places.length > 0 &&
+    places.every(
+      (place) =>
+        place && isSafeListValue(place.query) && isSafeListValue(place.placeId)
+    );
+  if (usePlaceIds) {
+    params.set("waypoints", places.map(({ query }) => query).join("|"));
+    params.set(
+      "waypoint_place_ids",
+      places.map(({ placeId }) => placeId).join("|")
+    );
+  } else if (stops.length) {
+    params.set("waypoints", stops.map(locationQuery).join("|"));
   }
+  url.search = params.toString();
   return url.toString();
 }
 
@@ -39,9 +83,9 @@ export function getGoogleMapsExportError(origin, destination, detourList = []) {
 
 /**
  * Opens the Google Maps route in a new tab/window
- * @param {string} origin - Starting location
- * @param {string} destination - Ending location
- * @param {Array} detourList - Array of detour objects
+ * @param {string|object} origin - Starting location; objects may include placeId
+ * @param {string|object} destination - Ending location; objects may include placeId
+ * @param {Array} detourList - Array of detour objects, optionally with placeId
  */
 export function exportToGoogleMaps(origin, destination, detourList = []) {
   const error = getGoogleMapsExportError(origin, destination, detourList);

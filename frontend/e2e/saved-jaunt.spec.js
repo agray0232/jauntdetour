@@ -39,12 +39,16 @@ test("saved Jaunt QR handoff contains the saved itinerary", async ({
   await expect(dialog).not.toContainText("Anyone with this");
   const decodedURL = await readGoogleMapsQr(page);
   expect(decodedURL).not.toBeNull();
+  // The destination was saved without a place ID, so only the origin and
+  // detour carry IDs.
   expect(Object.fromEntries(new URL(decodedURL).searchParams)).toEqual({
     api: "1",
     origin: "Atlanta, GA",
+    origin_place_id: "origin-place",
     destination: "Charlotte, NC",
     travelmode: "driving",
-    waypoints: "34.94,-82.41",
+    waypoints: "Paris Mountain",
+    waypoint_place_ids: "place-1",
   });
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);

@@ -149,4 +149,97 @@ describe("googleMapsExport", () => {
       expect(url.hash).toBe("");
     });
   });
+
+  describe("place IDs", () => {
+    const params = (...args) =>
+      Object.fromEntries(new URL(generateGoogleMapsURL(...args)).searchParams);
+
+    it("pairs every ID with its place name when all stops have IDs", () => {
+      expect(
+        params(
+          { address: "Atlanta, GA", placeId: "origin-id" },
+          { address: "Charlotte, NC", placeId: "destination-id" },
+          [
+            { name: "A", lat: 34.1, lng: -82, placeId: "a-id" },
+            { name: "B", lat: 34.2, lng: -82, placeId: "b-id" },
+          ]
+        )
+      ).toEqual({
+        api: "1",
+        origin: "Atlanta, GA",
+        origin_place_id: "origin-id",
+        destination: "Charlotte, NC",
+        destination_place_id: "destination-id",
+        travelmode: "driving",
+        waypoints: "A|B",
+        waypoint_place_ids: "a-id|b-id",
+      });
+    });
+
+    it("keeps the coordinate/address URL unchanged when no IDs exist", () => {
+      const detours = [{ name: "A", lat: 34.1, lng: -82 }];
+      expect(
+        generateGoogleMapsURL(
+          { address: "Atlanta, GA" },
+          { address: "Charlotte, NC", placeId: "  " },
+          detours
+        )
+      ).toBe(generateGoogleMapsURL("Atlanta, GA", "Charlotte, NC", detours));
+    });
+
+    it("omits waypoint IDs for mixed detours while keeping every stop in order", () => {
+      const result = params(
+        { address: "Atlanta, GA", placeId: "origin-id" },
+        "Charlotte, NC",
+        [
+          { name: "A", lat: 34.1, lng: -82, placeId: "a-id" },
+          { name: "B", lat: 34.2, lng: -82 },
+          { name: "C", lat: 34.3, lng: -82, placeId: "c-id" },
+        ]
+      );
+      expect(result).toMatchObject({
+        origin_place_id: "origin-id",
+        waypoints: "34.1,-82|34.2,-82|34.3,-82",
+      });
+      expect(result).not.toHaveProperty("destination_place_id");
+      expect(result).not.toHaveProperty("waypoint_place_ids");
+    });
+
+    it("falls back to coordinates when a separator could misalign the lists", () => {
+      const result = params("Start", "End", [
+        { name: "A | B", lat: 1, lng: 2, placeId: "a-id" },
+        { name: "C", lat: 3, lng: 4, placeId: "c-id" },
+      ]);
+      expect(result.waypoints).toBe("1,2|3,4");
+      expect(result).not.toHaveProperty("waypoint_place_ids");
+    });
+
+    it("uses coordinates for ID'd stops without a name", () => {
+      const result = params("Start", "End", [
+        { lat: 1, lng: 2, placeId: "a-id" },
+      ]);
+      expect(result.waypoints).toBe("1,2");
+      expect(result).not.toHaveProperty("waypoint_place_ids");
+    });
+
+    it("never sends an endpoint ID without its location value", () => {
+      expect(params({ placeId: "origin-id" }, "End")).not.toHaveProperty(
+        "origin_place_id"
+      );
+    });
+
+    it("counts place IDs toward the encoded URL length limit", () => {
+      const detours = [
+        { name: "1,2", lat: 1, lng: 2, placeId: "x".repeat(40) },
+      ];
+      const withoutIds = generateGoogleMapsURL("", "End", [{ lat: 1, lng: 2 }]);
+      const origin = "A".repeat(2048 - withoutIds.length);
+      expect(
+        getGoogleMapsExportError(origin, "End", [{ lat: 1, lng: 2 }])
+      ).toBeNull();
+      expect(getGoogleMapsExportError(origin, "End", detours)).toMatch(
+        /link length limit/
+      );
+    });
+  });
 });

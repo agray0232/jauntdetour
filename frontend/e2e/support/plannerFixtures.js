@@ -75,7 +75,12 @@ function createSavedJauntResponse() {
     trip: {
       tripId: "trip-1",
       tripName: "Carolinas weekend",
-      origin: { address: DEFAULT_ORIGIN, lat: 33.749, lng: -84.388 },
+      origin: {
+        address: DEFAULT_ORIGIN,
+        lat: 33.749,
+        lng: -84.388,
+        placeId: "origin-place",
+      },
       destination: {
         address: DEFAULT_DESTINATION,
         lat: 35.2271,
@@ -225,16 +230,18 @@ async function installSavedJauntApi(page) {
 
 async function seedPlannerWithDetour(
   page,
-  { name = "Paris Mountain", detourList } = {}
+  { name = "Paris Mountain", detourList, originPlaceId = null } = {}
 ) {
   const route = createRouteResponse({ hasDetour: true }).routes[0];
   await page.addInitScript(
-    ({ persistedRoute, name, persistedDetours }) => {
+    ({ persistedRoute, name, persistedDetours, persistedOriginPlaceId }) => {
       sessionStorage.setItem(
         "jaunt.tripState",
         JSON.stringify({
           origin: "Atlanta, GA",
+          originPlaceId: persistedOriginPlaceId,
           destination: "Charlotte, NC",
+          destinationPlaceId: null,
           tripName: "Carolinas weekend",
           currentTrip: null,
           tripsRevision: 0,
@@ -265,7 +272,12 @@ async function seedPlannerWithDetour(
         })
       );
     },
-    { persistedRoute: route, name, persistedDetours: detourList }
+    {
+      persistedRoute: route,
+      name,
+      persistedDetours: detourList,
+      persistedOriginPlaceId: originPlaceId,
+    }
   );
 }
 

@@ -2,6 +2,10 @@ let initialState = {
   user: null,
   origin: "",
   destination: "",
+  // Google place IDs for the endpoints, set together with their labels so an
+  // ID never outlives the location it identifies.
+  originPlaceId: null,
+  destinationPlaceId: null,
   // The name the user has given the in-progress trip (bound to the sidebar
   // name field). currentTrip identifies which saved trip, if any, is loaded —
   // null means an unsaved/new trip. Both persist to sessionStorage (see
@@ -43,11 +47,13 @@ const mainReducer = (state = initialState, action) => {
       return {
         ...state,
         origin: action.data.origin,
+        originPlaceId: action.data.placeId || null,
       };
     case "SET_DESTINATION":
       return {
         ...state,
         destination: action.data.destination,
+        destinationPlaceId: action.data.placeId || null,
       };
     case "SET_TRIP_NAME":
       return {
@@ -133,6 +139,8 @@ const mainReducer = (state = initialState, action) => {
         user: state.user,
         origin: "",
         destination: "",
+        originPlaceId: null,
+        destinationPlaceId: null,
         tripName: "",
         currentTrip: null,
         // Preserve the revision counter so clearing the planner doesn't look

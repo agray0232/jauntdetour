@@ -5,15 +5,31 @@ function normalizeEndpoint(endpoint) {
   return endpoint?.address || "";
 }
 
+function endpointPlaceId(endpoint, placeId) {
+  if (typeof endpoint === "string") return placeId || null;
+  return endpoint?.placeId || null;
+}
+
 export function createPlannerFingerprint({
   destination,
+  destinationPlaceId,
   detourList = [],
   origin,
+  originPlaceId,
   route,
   tripName,
 }) {
+  const placeIds = {
+    destinationPlaceId: endpointPlaceId(destination, destinationPlaceId),
+    originPlaceId: endpointPlaceId(origin, originPlaceId),
+  };
   return JSON.stringify({
     destination: normalizeEndpoint(destination),
+    // Omitted when absent so fingerprints of Jaunts saved without endpoint
+    // IDs are unchanged.
+    ...(placeIds.destinationPlaceId && {
+      destinationPlaceId: placeIds.destinationPlaceId,
+    }),
     detours: detourList.map((detour) => ({
       addedTime: detour.addedTime ?? null,
       id: detour.placeId || detour.id || null,
@@ -23,6 +39,7 @@ export function createPlannerFingerprint({
       type: detour.type || null,
     })),
     origin: normalizeEndpoint(origin),
+    ...(placeIds.originPlaceId && { originPlaceId: placeIds.originPlaceId }),
     routePolyline:
       route?.overview_polyline?.points ||
       route?.overview_polyline?.encodedPoints ||

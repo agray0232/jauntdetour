@@ -82,6 +82,8 @@ export default function RouteForm({
   onCancel = null,
   onRouteReady = () => {},
   origin,
+  originPlaceId = null,
+  destinationPlaceId = null,
   setDestination,
   setDetourList = () => {},
   setOrigin,
@@ -119,6 +121,17 @@ export default function RouteForm({
   const loading = status === "loading";
   const editingExistingJaunt = onCancel != null;
   const hasExistingDetours = editingExistingJaunt && detourList.length > 0;
+  // Keep the stored endpoint place ID while its label is unedited, so a
+  // re-route doesn't silently drop the place the traveler originally chose.
+  const retainedPlace = (value, endpoint, placeId) =>
+    placeId && value && value === normalizeEndpoint(endpoint).trim()
+      ? { placeId, text: value }
+      : null;
+  const effectiveOrigin =
+    selectedOrigin || retainedPlace(trimmedOrigin, origin, originPlaceId);
+  const effectiveDestination =
+    selectedDestination ||
+    retainedPlace(trimmedDestination, destination, destinationPlaceId);
 
   const commitRoute = (
     nextRoute,
@@ -127,6 +140,8 @@ export default function RouteForm({
       fallbackDestination = trimmedDestination,
       selectedOriginLabel = null,
       selectedDestinationLabel = null,
+      selectedOriginPlaceId = null,
+      selectedDestinationPlaceId = null,
       removeDetours = false,
     } = {}
   ) => {
@@ -144,8 +159,8 @@ export default function RouteForm({
     setDestinationValue(resolvedDestination);
     setSelectedOrigin(null);
     setSelectedDestination(null);
-    setOrigin(resolvedOrigin);
-    setDestination(resolvedDestination);
+    setOrigin(resolvedOrigin, selectedOriginPlaceId);
+    setDestination(resolvedDestination, selectedDestinationPlaceId);
     setRoute(nextRoute);
     setTripSummary(nextRoute.summary);
     if (removeDetours) {
@@ -172,13 +187,15 @@ export default function RouteForm({
     requestIdRef.current = requestId;
     const submittedOrigin = trimmedOrigin;
     const submittedDestination = trimmedDestination;
-    const selectedOriginLabel = selectedOrigin?.text || null;
-    const selectedDestinationLabel = selectedDestination?.text || null;
-    const routeOrigin = selectedOrigin
-      ? `place_id:${selectedOrigin.placeId}`
+    const selectedOriginLabel = effectiveOrigin?.text || null;
+    const selectedDestinationLabel = effectiveDestination?.text || null;
+    const selectedOriginPlaceId = effectiveOrigin?.placeId || null;
+    const selectedDestinationPlaceId = effectiveDestination?.placeId || null;
+    const routeOrigin = selectedOriginPlaceId
+      ? `place_id:${selectedOriginPlaceId}`
       : submittedOrigin;
-    const routeDestination = selectedDestination
-      ? `place_id:${selectedDestination.placeId}`
+    const routeDestination = selectedDestinationPlaceId
+      ? `place_id:${selectedDestinationPlaceId}`
       : submittedDestination;
     setStatus("loading");
     trackEvent("route_search_started", { feature: "route" });
@@ -221,6 +238,8 @@ export default function RouteForm({
               fallbackDestination: submittedDestination,
               selectedOriginLabel,
               selectedDestinationLabel,
+              selectedOriginPlaceId,
+              selectedDestinationPlaceId,
             });
             return;
           }
@@ -241,6 +260,8 @@ export default function RouteForm({
         fallbackDestination: submittedDestination,
         selectedOriginLabel,
         selectedDestinationLabel,
+        selectedOriginPlaceId,
+        selectedDestinationPlaceId,
         removeDetours: hasExistingDetours && !keepExistingDetours,
       });
     } catch {
@@ -417,6 +438,10 @@ export default function RouteForm({
                     selectedOriginLabel: incompatibleRoute.selectedOriginLabel,
                     selectedDestinationLabel:
                       incompatibleRoute.selectedDestinationLabel,
+                    selectedOriginPlaceId:
+                      incompatibleRoute.selectedOriginPlaceId,
+                    selectedDestinationPlaceId:
+                      incompatibleRoute.selectedDestinationPlaceId,
                     removeDetours: true,
                   })
                 }
@@ -441,6 +466,8 @@ RouteForm.propTypes = {
   setDestination: PropTypes.func.isRequired,
   setDetourList: PropTypes.func,
   setOrigin: PropTypes.func.isRequired,
+  originPlaceId: PropTypes.string,
+  destinationPlaceId: PropTypes.string,
   setRoute: PropTypes.func.isRequired,
   setTripSummary: PropTypes.func.isRequired,
 };
